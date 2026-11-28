@@ -1249,6 +1249,10 @@ export function Importador({
               texto: "Unidades de negocio (crear, corregir, asignar)",
               destino: { seccion: "unidades" },
             },
+            ...unidadesConOrdenes.map((u) => ({
+              texto: `Órdenes de trabajo (${u.nombre})`,
+              destino: { seccion: "ordenes" as const },
+            })),
           ],
         ],
       ],
@@ -1256,7 +1260,7 @@ export function Importador({
     ...(conexion && unidadesConOrdenes.length
       ? [
           {
-            texto: "Órdenes",
+            texto: "Órdenes de trabajo",
             destino: { seccion: "ordenes" as const },
             activo: seccion === "ordenes",
           },
@@ -1448,6 +1452,29 @@ export function Importador({
         {conexion && seccion === "inicio" && !cargando && (
           <AlertasCliente empresa={empresaMono} planes={planes} />
         )}
+        {conexion &&
+          seccion === "inicio" &&
+          !cargando &&
+          unidadesConOrdenes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => ir({ seccion: "ordenes" })}
+              className="mb-5 flex w-full items-center justify-between gap-3 rounded-2xl border border-marca/20 bg-white p-4 text-left shadow-sm hover:bg-stone-50"
+            >
+              <span>
+                <span className="block font-semibold">
+                  🛠 Órdenes de trabajo ·{" "}
+                  {unidadesConOrdenes.map((u) => u.nombre).join(", ")}
+                </span>
+                <span className="block text-sm text-stone-600">
+                  Pedidos de la fábrica, materiales, estado y pagos a cuenta.
+                </span>
+              </span>
+              <span className="shrink-0 rounded-md bg-marca px-3 py-1.5 text-sm font-medium text-white">
+                Abrir →
+              </span>
+            </button>
+          )}
         {esMono && seccion === "inicio" && !cargando && (
           <Monotributo
             repo={conexion?.repo}
