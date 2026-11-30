@@ -1606,6 +1606,20 @@ export function Importador({
             clientes={ctasClientes}
             proveedores={ctasProveedores}
             fechaCorte={fechaCorte}
+            empresa={conexion?.empresa.razon_social}
+            contacto={
+              conexion && esEstudio
+                ? {
+                    telefono: conexion.empresa.telefono,
+                    onAvisar: (asunto, texto) =>
+                      conexion.repo.enviarAviso(
+                        conexion.empresa.id,
+                        asunto,
+                        texto,
+                      ),
+                  }
+                : undefined
+            }
             onRegistrar={(cuenta, importe, referencia) =>
               setCobroPago({
                 tipo: cuenta.lado === "cliente" ? "cobro" : "pago_proveedor",

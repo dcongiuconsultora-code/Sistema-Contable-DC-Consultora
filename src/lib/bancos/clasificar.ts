@@ -120,7 +120,8 @@ const REGLAS: Regla[] = [
     automatica: true,
   },
   {
-    patron: /(COMISI|ARANCEL).*(POSNET|LAPOS|PAYWAY|FISERV|PRISMA)|(POSNET|LAPOS|PAYWAY|FISERV|PRISMA).*(COMISI|ARANCEL)/i,
+    patron:
+      /(COMISI|ARANCEL).*(POSNET|LAPOS|PAYWAY|FISERV|PRISMA)|(POSNET|LAPOS|PAYWAY|FISERV|PRISMA).*(COMISI|ARANCEL)/i,
     signo: -1,
     concepto: "Comisión Posnet",
     cuenta: "5.2.01.012",

@@ -3,6 +3,13 @@
 import { useState } from "react";
 import type { CuentaCorriente, Lado } from "@/lib/cuentas/cuenta-corriente";
 import { cuitConGuiones, fechaCorta, pesos } from "@/lib/formato";
+import { linkWhatsapp } from "@/lib/avisos/cobranza";
+import {
+  cantidadPendientes,
+  excelPendientes,
+  textoPendientes,
+} from "@/lib/cuentas/exportar";
+import { descargar } from "@/lib/informes/informe";
 
 interface Props {
   clientes: CuentaCorriente[];
@@ -14,6 +21,113 @@ interface Props {
     importe: number,
     referencia: string,
   ) => void;
+  /** Nombre de la empresa (para la planilla y los mensajes). */
+  empresa?: string;
+  /** Para consultarle a la empresa por las facturas pendientes (solo el estudio). */
+  contacto?: {
+    telefono?: string;
+    onAvisar?: (asunto: string, texto: string) => Promise<void> | void;
+  };
+}
+
+function Consultar({
+  cuentas,
+  lado,
+  empresa,
+  contacto,
+}: {
+  cuentas: CuentaCorriente[];
+  lado: Lado;
+  empresa: string;
+  contacto: NonNullable<Props["contacto"]>;
+}) {
+  const [dias, setDias] = useState(60);
+  const [hecho, setHecho] = useState<string | null>(null);
+  const cantidad = cantidadPendientes(cuentas, dias);
+  const texto = textoPendientes(cuentas, lado, empresa, dias);
+  const whatsapp = linkWhatsapp(contacto.telefono, texto);
+  const boton =
+    "rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-stone-50 disabled:opacity-40";
+  return (
+    <section className="rounded-2xl border border-sky-200 bg-sky-50/60 p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="text-sm text-sky-950">
+          <h3 className="font-semibold">
+            Preguntarle a {empresa}{" "}
+            {lado === "cliente" ? "si ya cobró" : "si ya pagó"}
+          </h3>
+          <label className="mt-1 flex flex-wrap items-center gap-2">
+            Facturas con
+            <select
+              aria-label="Antigüedad de las facturas"
+              value={dias}
+              onChange={(e) => {
+                setDias(Number(e.target.value));
+                setHecho(null);
+              }}
+              className="rounded-md border border-sky-200 bg-white px-2 py-1"
+            >
+              <option value={0}>cualquier antigüedad</option>
+              <option value={30}>más de 30 días</option>
+              <option value={60}>más de 60 días</option>
+              <option value={90}>más de 90 días</option>
+            </select>
+            <span>
+              · <strong>{cantidad}</strong>{" "}
+              {cantidad === 1 ? "factura" : "facturas"}
+            </span>
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {contacto.onAvisar && (
+            <button
+              type="button"
+              disabled={!cantidad}
+              onClick={async () => {
+                await contacto.onAvisar!(
+                  lado === "cliente"
+                    ? "Facturas que figuran sin cobrar"
+                    : "Facturas que figuran sin pagar",
+                  texto,
+                );
+                setHecho("✓ Le llegó el aviso en Mensajes");
+              }}
+              className="rounded-md bg-marca px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+            >
+              Avisar por Mensajes
+            </button>
+          )}
+          {whatsapp && cantidad > 0 && (
+            <a
+              href={whatsapp}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white"
+            >
+              WhatsApp
+            </a>
+          )}
+          <button
+            type="button"
+            disabled={!cantidad}
+            onClick={async () => {
+              await navigator.clipboard.writeText(texto);
+              setHecho("✓ Texto copiado: pegalo en un mail o un chat");
+            }}
+            className={boton}
+          >
+            Copiar texto
+          </button>
+        </div>
+      </div>
+      {hecho && <p className="mt-2 text-sm text-sky-900">{hecho}</p>}
+      {!whatsapp && (
+        <p className="mt-2 text-xs text-sky-900/80">
+          Para mandarlo por WhatsApp, cargá el teléfono en la ficha del cliente.
+        </p>
+      )}
+    </section>
+  );
 }
 
 const TEXTOS: Record<
@@ -222,6 +336,8 @@ export function CuentasCorrientes({
   proveedores,
   fechaCorte,
   onRegistrar,
+  empresa = "la empresa",
+  contacto,
 }: Props) {
   const [lado, setLado] = useState<Lado>("cliente");
   const [abierta, setAbierta] = useState<string | null>(null);
@@ -268,7 +384,29 @@ export function CuentasCorrientes({
           />
           Solo con saldo
         </label>
+        <button
+          type="button"
+          disabled={!cuentas.some((c) => Math.abs(c.saldo) > 0.005)}
+          onClick={async () =>
+            descargar(
+              await excelPendientes(cuentas, lado, empresa, fechaCorte),
+              `${lado === "cliente" ? "Clientes sin cobrar" : "Proveedores sin pagar"} ${empresa}.xlsx`,
+            )
+          }
+          className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-stone-50 disabled:opacity-40"
+        >
+          ⬇ Descargar Excel
+        </button>
       </div>
+
+      {contacto && cuentas.some((c) => c.saldo > 0.005) && (
+        <Consultar
+          cuentas={cuentas}
+          lado={lado}
+          empresa={empresa}
+          contacto={contacto}
+        />
+      )}
 
       <section className="grid gap-4 sm:grid-cols-3">
         {[
