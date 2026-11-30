@@ -182,6 +182,7 @@ export const PARTES_CUOTA: [string, string][] = [
   ["1.1.04.004", "IVA sobre intereses"],
   ["5.3.01.015", "Seguro"],
   ["5.3.01.024", "Gastos y comisiones"],
+  ["1.1.04.023", "Intereses e IVA a cargo de un socio"],
 ];
 
 export interface RetencionSufrida {

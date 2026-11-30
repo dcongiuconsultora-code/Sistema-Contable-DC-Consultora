@@ -72,4 +72,19 @@ describe("pago de tarjeta de crédito", () => {
       } as never).cuenta,
     ).toBe("5.3.01.024");
   });
+
+  it("los intereses de una cuota se pueden cargar al socio", () => {
+    const a = generarAsiento({
+      ...pago,
+      tipo: "prestamo",
+      cuenta: "cuota",
+      importe: 100000,
+      desglose: [{ cuenta: "1.1.04.023", importe: 30000 }],
+    });
+    expect(a.map((l) => [l.cuenta, l.debe, l.haber])).toEqual([
+      ["2.1.02.002", 70000, 0],
+      ["1.1.04.023", 30000, 0],
+      ["1.1.01.006", 0, 150000 - 50000],
+    ]);
+  });
 });
