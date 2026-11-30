@@ -9,7 +9,8 @@ export type TipoMovimiento =
   | "gasto"
   | "impuesto"
   | "socios"
-  | "prestamo";
+  | "prestamo"
+  | "tarjeta";
 
 export type EstadoMovimiento = "enviado" | "aprobado" | "observado";
 
@@ -150,6 +151,26 @@ export const OPERACIONES_PRESTAMO: [
   ],
 ];
 
+/**
+ * Lo que trae el resumen de la tarjeta además de las compras: intereses, IVA, impuestos y cargos
+ * (el resto cancela la deuda con la tarjeta).
+ */
+export const PARTES_TARJETA: [string, string][] = [
+  ["5.4.01.001", "Intereses y punitorios"],
+  ["1.1.04.004", "IVA"],
+  ["5.3.01.024", "Comisiones, cargos y seguro"],
+  ["5.3.01.027", "Impuestos y sellos"],
+];
+
+/** Lo que se puede separar del importe en una cuota de préstamo o un pago de tarjeta. */
+export function partesSeparables(
+  m: Pick<Movimiento, "tipo" | "cuenta">,
+): [string, string][] | null {
+  if (m.tipo === "prestamo" && m.cuenta === "cuota") return PARTES_CUOTA;
+  if (m.tipo === "tarjeta") return PARTES_TARJETA;
+  return null;
+}
+
 /** Partes de una cuota de préstamo que no son capital. */
 export const PARTES_CUOTA: [string, string][] = [
   ["5.4.01.001", "Intereses"],
@@ -252,6 +273,12 @@ export const TIPOS: {
     id: "prestamo",
     nombre: "Préstamo bancario",
     ayuda: "Cuota (capital, intereses, IVA) o acreditación del préstamo",
+    entra: false,
+  },
+  {
+    id: "tarjeta",
+    nombre: "Pago de tarjeta de crédito",
+    ayuda: "Resumen de Naranja, Visa, Mastercard, Cabal…",
     entra: false,
   },
 ];

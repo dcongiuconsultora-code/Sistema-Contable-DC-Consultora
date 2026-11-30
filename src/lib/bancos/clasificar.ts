@@ -150,7 +150,8 @@ const REGLAS: Regla[] = [
     automatica: true,
   },
   {
-    patron: /DB TARJETA DE CREDITO/i,
+    patron:
+      /DB TARJETA DE CREDITO|NARANJA(?! ?X)|PAGO TARJ|TARJETA DE CRED|PAGO (VISA|MASTER|CABAL|AMEX|AMERICAN)/i,
     signo: -1,
     concepto: "Pago de tarjeta de crédito",
     cuenta: "2.1.01.004",

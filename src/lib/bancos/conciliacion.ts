@@ -244,6 +244,17 @@ export function conciliarResumen(
   return { filas, pendientesEnBanco, totales };
 }
 
+/** La tarjeta que se paga, según cómo la nombra el banco. */
+export function nombreTarjeta(descripcion: string) {
+  const d = descripcion.toUpperCase();
+  if (/NARANJA/.test(d)) return "Tarjeta Naranja";
+  if (/AMEX|AMERICAN/.test(d)) return "American Express";
+  if (/MASTER/.test(d)) return "Mastercard";
+  if (/CABAL/.test(d)) return "Cabal";
+  if (/VISA/.test(d)) return "Visa";
+  return "";
+}
+
 /** Datos para registrar un movimiento del banco que nadie cargó: CUIT y nombre que trae la descripción. */
 export function sugerenciaDesdeBanco(m: MovimientoBancario): {
   cuit: string;

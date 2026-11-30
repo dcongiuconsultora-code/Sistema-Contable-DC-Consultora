@@ -43,6 +43,8 @@ export function cuentaDelMovimiento(m: Movimiento): string {
       return m.cuenta ?? "2.1.04.015";
     case "socios":
       return m.cuenta ?? "1.1.04.024";
+    case "tarjeta":
+      return "2.1.01.004"; // Tarjetas de crédito a pagar: las compras con tarjeta la generaron
     case "prestamo":
       return (
         OPERACIONES_PRESTAMO.find(([c]) => c === m.cuenta)?.[3] ?? "2.1.02.002"

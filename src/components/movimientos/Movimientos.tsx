@@ -31,7 +31,7 @@ import {
   type Movimiento,
   OPERACIONES_PRESTAMO,
   OPERACIONES_SOCIOS,
-  PARTES_CUOTA,
+  partesSeparables,
   type RetencionSufrida,
   TIPOS,
   type TipoMovimiento,
@@ -206,9 +206,11 @@ function Formulario({
             ? "Socio"
             : m.tipo === "prestamo"
               ? "Banco (opcional)"
-              : m.tipo === "gasto"
-                ? "A quién se le pagó (opcional)"
-                : "Proveedor";
+              : m.tipo === "tarjeta"
+                ? "Tarjeta (Naranja, Visa, Mastercard…)"
+                : m.tipo === "gasto"
+                  ? "A quién se le pagó (opcional)"
+                  : "Proveedor";
   const conceptos =
     m.tipo === "gasto"
       ? CATEGORIAS_GASTO
@@ -221,6 +223,7 @@ function Formulario({
             : m.tipo === "prestamo"
               ? OPERACIONES_PRESTAMO.map(([c, n]) => [c, n] as [string, string])
               : null;
+  const separables = partesSeparables(m);
   const parte = (cuenta: string) =>
     m.desglose?.find((d) => d.cuenta === cuenta)?.importe;
   const capital =
@@ -333,14 +336,15 @@ function Formulario({
           </Etiqueta>
         )}
 
-        {m.tipo === "prestamo" && m.cuenta === "cuota" && (
+        {separables && (
           <div className="rounded-lg border border-stone-200 p-3">
             <div className="text-sm text-stone-600">
-              Si tenés el cronograma, separá lo que no es capital (lo que no
-              cargues queda como capital):
+              {m.tipo === "tarjeta"
+                ? "Si el resumen trae intereses, IVA o cargos, separalos (el resto cancela las compras hechas con la tarjeta):"
+                : "Si tenés el cronograma, separá lo que no es capital (lo que no cargues queda como capital):"}
             </div>
             <div className="mt-2 grid gap-3 sm:grid-cols-4">
-              {PARTES_CUOTA.map(([c, n]) => (
+              {separables.map(([c, n]) => (
                 <Etiqueta key={c} texto={n}>
                   <input
                     id={`parte-${c}-${m.id}`}
@@ -364,7 +368,8 @@ function Formulario({
               ))}
             </div>
             <div className="mt-2 text-sm text-stone-600">
-              Capital: <b>{pesos(Math.max(0, capital))}</b>
+              {m.tipo === "tarjeta" ? "Compras" : "Capital"}:{" "}
+              <b>{pesos(Math.max(0, capital))}</b>
             </div>
           </div>
         )}

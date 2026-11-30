@@ -7,6 +7,7 @@ import {
   type Conciliacion,
   type EstadoConciliacion,
   type FilaConciliacion,
+  nombreTarjeta,
   sugerenciaDesdeBanco,
 } from "@/lib/bancos/conciliacion";
 import { cuitConGuiones, fechaCorta, pesos } from "@/lib/formato";
@@ -19,7 +20,7 @@ import {
   type Movimiento,
   OPERACIONES_PRESTAMO,
   OPERACIONES_SOCIOS,
-  PARTES_CUOTA,
+  partesSeparables,
   TIPOS,
   type TipoMovimiento,
 } from "@/lib/movimientos/tipos";
@@ -75,21 +76,29 @@ function Registrar({
   const sugerido = sugerenciaDesdeBanco(fila.movimiento);
   // Un débito o crédito que el banco identifica como préstamo arranca como préstamo.
   const esPrestamo = fila.clasificacion.cuenta === "2.1.02.002";
+  const esTarjeta = !entra && fila.clasificacion.cuenta === "2.1.01.004";
   const [tipo, setTipo] = useState<TipoMovimiento>(
     fila.sugerencia
       ? fila.sugerencia.tipo
       : esPrestamo
         ? "prestamo"
-        : entra
-          ? "cobro"
-          : /AFIP|ARCA|VEP/i.test(fila.movimiento.descripcion)
-            ? "impuesto"
-            : "pago_proveedor",
+        : esTarjeta
+          ? "tarjeta"
+          : entra
+            ? "cobro"
+            : /AFIP|ARCA|VEP/i.test(fila.movimiento.descripcion)
+              ? "impuesto"
+              : "pago_proveedor",
   );
   // Si el sistema propuso algo (sugerido), el formulario arranca con eso para poder cambiarlo.
   const propuesta = fila.sugerencia;
   const [contraparte, setContraparte] = useState(
-    propuesta?.contraparte ?? (esPrestamo ? "" : sugerido.nombre),
+    propuesta?.contraparte ??
+      (esPrestamo
+        ? ""
+        : esTarjeta
+          ? nombreTarjeta(fila.movimiento.descripcion)
+          : sugerido.nombre),
   );
   const [conFactura, setConFactura] = useState(true);
   const [cuenta, setCuenta] = useState(
@@ -111,10 +120,13 @@ function Registrar({
       ? t.id === "cobro" || t.id === "socios" || t.id === "prestamo"
       : t.id !== "cobro",
   );
-  const desglose = PARTES_CUOTA.map(([c]) => ({
-    cuenta: c,
-    importe: Math.round((Number(partes[c]) || 0) * 100) / 100,
-  })).filter((d) => d.importe > 0);
+  const separables = partesSeparables({ tipo, cuenta });
+  const desglose = (separables ?? [])
+    .map(([c]) => ({
+      cuenta: c,
+      importe: Math.round((Number(partes[c]) || 0) * 100) / 100,
+    }))
+    .filter((d) => d.importe > 0);
   const capital =
     Math.round(
       (Math.abs(fila.movimiento.importe) -
@@ -123,7 +135,7 @@ function Registrar({
     ) / 100;
   const falta =
     (conceptos ? !cuenta : !contraparte.trim()) ||
-    (tipo === "prestamo" && capital < 0);
+    (!!separables && capital < 0);
 
   return (
     <form
@@ -149,10 +161,7 @@ function Registrar({
                 ? false
                 : undefined,
           retenciones: tipo === "cobro" ? [] : undefined,
-          desglose:
-            tipo === "prestamo" && cuenta === "cuota" && desglose.length
-              ? desglose
-              : undefined,
+          desglose: separables && desglose.length ? desglose : undefined,
           nota: fila.movimiento.descripcion,
           estado: "aprobado",
         });
@@ -189,10 +198,18 @@ function Registrar({
         </select>
       ) : (
         <input
-          aria-label={entra ? "Cliente" : "Proveedor"}
+          aria-label={
+            entra ? "Cliente" : tipo === "tarjeta" ? "Tarjeta" : "Proveedor"
+          }
           value={contraparte}
           onChange={(e) => setContraparte(e.target.value)}
-          placeholder={entra ? "Cliente" : "Proveedor"}
+          placeholder={
+            entra
+              ? "Cliente"
+              : tipo === "tarjeta"
+                ? "Tarjeta (Naranja, Visa, Mastercard…)"
+                : "Proveedor"
+          }
           className="min-w-0 rounded-md border border-stone-300 px-2 py-1.5 text-sm"
         />
       )}
@@ -207,14 +224,15 @@ function Registrar({
           cancela la deuda). Sin factura, va directo a Honorarios.
         </label>
       )}
-      {tipo === "prestamo" && cuenta === "cuota" && (
+      {separables && (
         <div className="rounded-md border border-stone-200 bg-white p-2 sm:col-span-3">
           <div className="text-xs text-stone-600">
-            Si tenés el cronograma, separá lo que no es capital (lo que no
-            cargues queda como capital):
+            {tipo === "tarjeta"
+              ? "Si el resumen trae intereses, IVA o cargos, separalos (el resto cancela las compras hechas con la tarjeta):"
+              : "Si tenés el cronograma, separá lo que no es capital (lo que no cargues queda como capital):"}
           </div>
           <div className="mt-1 grid gap-2 sm:grid-cols-4">
-            {PARTES_CUOTA.map(([c, n]) => (
+            {separables.map(([c, n]) => (
               <label key={c} className="text-xs text-stone-600">
                 {n}
                 <input
@@ -236,7 +254,7 @@ function Registrar({
           >
             {capital < 0
               ? "Lo separado supera la cuota."
-              : `Capital: $ ${capital.toLocaleString("es-AR", { minimumFractionDigits: 2 })}`}
+              : `${tipo === "tarjeta" ? "Compras" : "Capital"}: $ ${capital.toLocaleString("es-AR", { minimumFractionDigits: 2 })}`}
           </div>
         </div>
       )}
