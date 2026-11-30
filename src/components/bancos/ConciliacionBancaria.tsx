@@ -34,7 +34,9 @@ import {
   TIPOS,
   type TipoMovimiento,
 } from "@/lib/movimientos/tipos";
-import { nombreCuenta } from "@/lib/plan/plan";
+import { PLAN_MODELO, nombreCuenta } from "@/lib/plan/plan";
+
+const IMPUTABLES = PLAN_MODELO.filter((c) => c.imputable);
 
 interface Props {
   conciliacion: Conciliacion;
@@ -200,6 +202,8 @@ function Registrar({
     esPrestamo ? (entra ? "acreditacion" : "cuota") : "",
   );
   const [partes, setPartes] = useState<Record<string, string>>({});
+  /** Cuenta contable elegida a mano (vacía = la que corresponde según el tipo). */
+  const [imputacion, setImputacion] = useState<string | undefined>(undefined);
   const conceptos =
     tipo === "socios"
       ? OPERACIONES_SOCIOS.filter(
@@ -232,34 +236,37 @@ function Registrar({
     (conceptos ? !cuenta : !contraparte.trim()) ||
     (!!separables && capital < 0);
 
+  const armado: Movimiento = {
+    id: fila.movimiento.fecha + fila.movimiento.descripcion,
+    origen: "banco",
+    tipo,
+    fecha: fila.movimiento.fecha,
+    importe: Math.abs(fila.movimiento.importe),
+    medio,
+    contraparte: contraparte.trim(),
+    cuitContraparte: propuesta?.cuitContraparte || sugerido.cuit,
+    cuenta: conceptos ? cuenta : undefined,
+    // Lo que sale del banco sin factura cargada va directo al gasto; los honorarios, contra Proveedores.
+    conFactura:
+      tipo === "honorarios" ? conFactura : tipo === "gasto" ? false : undefined,
+    retenciones: tipo === "cobro" ? [] : undefined,
+    desglose: separables && desglose.length ? desglose : undefined,
+    nota: fila.movimiento.descripcion,
+    estado: "aprobado",
+    imputacion,
+  };
+  const cuentaPorDefecto = cuentaDelMovimiento({
+    ...armado,
+    imputacion: undefined,
+  });
+
   return (
     <form
       className="mt-2 grid gap-2 rounded-md bg-stone-50 p-3 sm:grid-cols-[auto_1fr_auto]"
       onSubmit={(e) => {
         e.preventDefault();
         if (falta) return;
-        onRegistrar({
-          id: crypto.randomUUID(),
-          origen: "banco",
-          tipo,
-          fecha: fila.movimiento.fecha,
-          importe: Math.abs(fila.movimiento.importe),
-          medio,
-          contraparte: contraparte.trim(),
-          cuitContraparte: propuesta?.cuitContraparte || sugerido.cuit,
-          cuenta: conceptos ? cuenta : undefined,
-          // Lo que sale del banco sin factura cargada va directo al gasto; los honorarios, contra Proveedores.
-          conFactura:
-            tipo === "honorarios"
-              ? conFactura
-              : tipo === "gasto"
-                ? false
-                : undefined,
-          retenciones: tipo === "cobro" ? [] : undefined,
-          desglose: separables && desglose.length ? desglose : undefined,
-          nota: fila.movimiento.descripcion,
-          estado: "aprobado",
-        });
+        onRegistrar({ ...armado, id: crypto.randomUUID() });
       }}
     >
       <select
@@ -353,6 +360,30 @@ function Registrar({
           </div>
         </div>
       )}
+      <label className="block text-xs text-stone-600 sm:col-span-3">
+        Imputación contable:{" "}
+        <strong>
+          {imputacion ?? cuentaPorDefecto}{" "}
+          {nombreCuenta(imputacion ?? cuentaPorDefecto)}
+        </strong>
+        <input
+          aria-label="Cambiar la imputación contable"
+          list="cuentas-imputacion-banco"
+          onChange={(e) => {
+            const codigo = e.target.value.trim().split(/\s+/)[0];
+            if (!e.target.value.trim()) setImputacion(undefined);
+            else if (IMPUTABLES.some((c) => c.codigo === codigo))
+              setImputacion(codigo);
+          }}
+          placeholder="Para cambiarla, escribí el código o el nombre de la cuenta"
+          className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-2 py-1.5 text-sm"
+        />
+        <datalist id="cuentas-imputacion-banco">
+          {IMPUTABLES.map((c) => (
+            <option key={c.codigo} value={`${c.codigo} ${c.nombre}`} />
+          ))}
+        </datalist>
+      </label>
       <div className="flex gap-1">
         <button
           type="submit"
