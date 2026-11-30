@@ -162,12 +162,25 @@ async function todas<T>(
   ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
   que: string,
 ) {
-  const filas: T[] = [];
-  for (let desde = 0; ; desde += 1000) {
-    const { data, error } = await consulta(desde, desde + 999);
-    fallar(error, que);
-    filas.push(...(data ?? []));
-    if (!data || data.length < 1000) return filas;
+  // La primera página sola (casi siempre alcanza); si viene llena, las siguientes se piden de a
+  // varias a la vez en lugar de una detrás de otra.
+  const PAGINA = 1000;
+  const EN_PARALELO = 4;
+  const primera = await consulta(0, PAGINA - 1);
+  fallar(primera.error, que);
+  const filas: T[] = [...(primera.data ?? [])];
+  if (!primera.data || primera.data.length < PAGINA) return filas;
+  for (let pagina = 1; ; pagina += EN_PARALELO) {
+    const tanda = await Promise.all(
+      Array.from({ length: EN_PARALELO }, (_, i) =>
+        consulta((pagina + i) * PAGINA, (pagina + i + 1) * PAGINA - 1),
+      ),
+    );
+    for (const { data, error } of tanda) {
+      fallar(error, que);
+      for (const f of data ?? []) filas.push(f);
+      if (!data || data.length < PAGINA) return filas;
+    }
   }
 }
 
@@ -1505,11 +1518,11 @@ export class Repositorio {
       "leer los movimientos del banco",
     );
     const porArchivo = new Map<string, FilaMovimientoBancario[]>();
-    for (const f of filas)
-      porArchivo.set(f.archivo_id, [
-        ...(porArchivo.get(f.archivo_id) ?? []),
-        f,
-      ]);
+    for (const f of filas) {
+      const lista = porArchivo.get(f.archivo_id);
+      if (lista) lista.push(f);
+      else porArchivo.set(f.archivo_id, [f]);
+    }
     return data.map((a) => ({
       id: a.id,
       nombre: a.nombre,

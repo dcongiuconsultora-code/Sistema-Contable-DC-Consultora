@@ -62,19 +62,44 @@ export function conciliarResumen(
   },
 ): Conciliacion {
   const usadas = new Set<Comprobante>();
+  // Las facturas agrupadas por importe redondeado: así cada movimiento del banco mira solo las de
+  // su mismo importe y no recorre todas (con miles de movimientos y facturas eso tardaba mucho).
+  const porImporte = new Map<Comprobante[], Map<number, Comprobante[]>>();
+  const indice = (lista: Comprobante[]) => {
+    let mapa = porImporte.get(lista);
+    if (!mapa) {
+      mapa = new Map();
+      for (const c of lista) {
+        if (!(c.total > 0)) continue;
+        const k = Math.round(c.total);
+        const lista = mapa.get(k);
+        if (lista) lista.push(c);
+        else mapa.set(k, [c]);
+      }
+      porImporte.set(lista, mapa);
+    }
+    return mapa;
+  };
   /** La factura que se paga o cobra con este movimiento: mismo importe, hasta 120 días antes. */
   const facturaDe = (
     lista: Comprobante[],
     m: MovimientoBancario,
     cuit?: string,
   ): Comprobante | undefined => {
+    const importe = Math.abs(m.importe);
+    const k = Math.round(importe);
+    const mapa = indice(lista);
+    const cercanas = [k - 2, k - 1, k, k + 1, k + 2].flatMap(
+      (x) => mapa.get(x) ?? [],
+    );
+    if (!cercanas.length) return undefined;
     const desde = sumarDias(m.fecha, -120);
-    const candidatas = lista.filter(
+    const hasta = sumarDias(m.fecha, 5);
+    const candidatas = cercanas.filter(
       (c) =>
         !usadas.has(c) &&
-        c.total > 0 &&
-        Math.abs(c.total - Math.abs(m.importe)) <= 1 &&
-        c.fecha <= sumarDias(m.fecha, 5) &&
+        Math.abs(c.total - importe) <= 1 &&
+        c.fecha <= hasta &&
         c.fecha >= desde &&
         (!cuit || c.cuitContraparte === cuit),
     );
