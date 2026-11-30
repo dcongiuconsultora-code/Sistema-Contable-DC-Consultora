@@ -64,7 +64,7 @@ const COMPARTIDO = "compartido";
 /** Tabla con el resultado del mes de cada unidad de negocio. */
 function PorUnidad({
   asientos,
-  desde,
+  desde: desdeMes,
   hasta,
   unidades,
   onElegir,
@@ -75,6 +75,9 @@ function PorUnidad({
   unidades: ConfigUnidades;
   onElegir: (id: string) => void;
 }) {
+  const [acumulado, setAcumulado] = useState(false);
+  const anio = hasta.slice(0, 4);
+  const desde = acumulado ? `${anio}-01-01` : desdeMes;
   const filas: [string, string, FiltroUnidad][] = [
     ...unidades.unidades.map(
       (u) => [u.id, u.nombre, u.id] as [string, string, FiltroUnidad],
@@ -93,9 +96,33 @@ function PorUnidad({
     m === null ? "—" : `${Math.round(m * 1000) / 10}%`.replace(".", ",");
   return (
     <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
-      <h2 className="border-b border-stone-200 px-5 py-3 font-semibold">
-        Por unidad de negocio
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-5 py-3">
+        <h2 className="font-semibold">
+          Por unidad de negocio ·{" "}
+          <span className="font-normal text-stone-600">
+            {acumulado
+              ? `del 1/1 al ${fechaCorta(hasta)}`
+              : nombrePeriodo(desdeMes.slice(0, 7))}
+          </span>
+        </h2>
+        <div className="flex gap-1 rounded-lg bg-stone-100 p-1 text-sm">
+          {(
+            [
+              [false, "Solo el mes"],
+              [true, `Acumulado ${anio}`],
+            ] as const
+          ).map(([valor, texto]) => (
+            <button
+              key={texto}
+              type="button"
+              onClick={() => setAcumulado(valor)}
+              className={`rounded-md px-2.5 py-1 font-medium ${acumulado === valor ? "bg-white text-marca shadow-sm" : "text-stone-600"}`}
+            >
+              {texto}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-stone-50 text-left text-xs uppercase tracking-wide text-stone-500">
@@ -106,7 +133,9 @@ function PorUnidad({
               <th className="px-4 py-2 text-right">Gastos</th>
               <th className="px-4 py-2 text-right">Resultado</th>
               <th className="px-4 py-2 text-right">Rentabilidad</th>
-              <th className="px-4 py-2 text-right">Caja del mes</th>
+              <th className="px-4 py-2 text-right">
+                {acumulado ? "Caja del período" : "Caja del mes"}
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100">
@@ -152,7 +181,8 @@ function PorUnidad({
         Ventas por punto de venta, compras por proveedor, cobros y pagos según
         la unidad elegida al cargarlos. &quot;Compartido&quot; es lo que no es
         de una sola unidad (por ejemplo, gastos de la cuenta bancaria común).
-        Caja del mes = entradas − salidas de caja y bancos.
+        {acumulado ? "Caja del período" : "Caja del mes"} = entradas − salidas
+        de caja y bancos.
       </p>
     </section>
   );
