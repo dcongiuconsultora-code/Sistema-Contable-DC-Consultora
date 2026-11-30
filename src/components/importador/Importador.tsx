@@ -91,6 +91,8 @@ import {
 } from "@/lib/iva/liquidacion";
 import { nombrePeriodo } from "@/lib/formato";
 import { OrdenesTrabajo } from "@/components/ordenes/OrdenesTrabajo";
+import { ConsultasCliente } from "@/components/bancos/ConsultasCliente";
+import type { ConsultaBanco } from "@/lib/bancos/consultas";
 import { type LectorTicket, leerConServidor } from "@/lib/tickets/lector";
 import {
   claveComprobante,
@@ -349,6 +351,7 @@ export function Importador({
   >({});
   const [indicesIpc, setIndicesIpc] = useState<Indices>(INDICES_FACPCE);
   const [menuMovil, setMenuMovil] = useState(false);
+  const [consultasBanco, setConsultasBanco] = useState<ConsultaBanco[]>([]);
   const [propias, setPropias] = useState<{
     clientes: Contraparte[];
     proveedores: Contraparte[];
@@ -432,6 +435,7 @@ export function Importador({
         setIibbGuardadas(
           await repo.liquidacionesIibb(empresaId).catch(() => ({})),
         );
+        setConsultasBanco(await repo.consultasBanco(empresaId).catch(() => []));
         setPropias(
           await repo
             .contrapartes(empresaId)
@@ -1455,6 +1459,30 @@ export function Importador({
         {conexion &&
           seccion === "inicio" &&
           !cargando &&
+          consultasBanco.length > 0 && (
+            <ConsultasCliente
+              consultas={consultasBanco}
+              esEstudio={esEstudio}
+              onIrAlBanco={() => ir({ seccion: "bancos" })}
+              onResponder={async (c, respuesta) => {
+                await conexion.repo.responderConsulta(c.id!, respuesta);
+                setConsultasBanco((l) =>
+                  l.map((x) =>
+                    x.id === c.id
+                      ? {
+                          ...x,
+                          respuesta: respuesta.trim(),
+                          respondidaEn: new Date().toISOString(),
+                        }
+                      : x,
+                  ),
+                );
+              }}
+            />
+          )}
+        {conexion &&
+          seccion === "inicio" &&
+          !cargando &&
           unidadesConOrdenes.length > 0 && (
             <button
               type="button"
@@ -1807,6 +1835,37 @@ export function Importador({
               ventas: ventas?.comprobantes ?? [],
               compras: [...(compras?.comprobantes ?? []), ...ticketsPendientes],
             }}
+            consultas={
+              conexion && esEstudio
+                ? {
+                    lista: consultasBanco,
+                    empresa: conexion.empresa.razon_social,
+                    telefono: conexion.empresa.telefono,
+                    onConsultar: async (c) => {
+                      const id = await conexion.repo.guardarConsulta(
+                        conexion.empresa.id,
+                        c,
+                      );
+                      setConsultasBanco((l) => [
+                        ...l.filter((x) => x.clave !== c.clave),
+                        { ...c, id },
+                      ]);
+                    },
+                    onQuitar: async (c) => {
+                      if (c.id) await conexion.repo.borrarConsulta(c.id);
+                      setConsultasBanco((l) =>
+                        l.filter((x) => x.clave !== c.clave),
+                      );
+                    },
+                    onAvisar: (texto) =>
+                      conexion.repo.enviarAviso(
+                        conexion.empresa.id,
+                        "Movimientos del banco a aclarar",
+                        texto,
+                      ),
+                  }
+                : undefined
+            }
           />
         </div>
         <div hidden={seccion !== "arca"} className="space-y-6">

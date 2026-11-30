@@ -9,7 +9,7 @@ import {
 import { type Conocidos, conciliarResumen } from "@/lib/bancos/conciliacion";
 import { cuentaDelMovimiento } from "@/lib/movimientos/asiento";
 import { type Movimiento, TIPOS } from "@/lib/movimientos/tipos";
-import { ConciliacionBancaria } from "./ConciliacionBancaria";
+import { type Consultas, ConciliacionBancaria } from "./ConciliacionBancaria";
 import { nombreCuenta } from "@/lib/plan/plan";
 import { esResumenMacro, importarResumenMacro } from "@/lib/bancos/macro";
 import type { MovimientoBancario, ResumenBancario } from "@/lib/bancos/tipos";
@@ -43,6 +43,8 @@ interface Props {
     nuevos: { resumen: ResumenBancario; nombre: string }[],
   ) => Promise<void> | void;
   onQuitar?: (r: ResumenCargado) => Promise<void> | void;
+  /** Consultas al cliente sobre movimientos que no se sabe qué son. */
+  consultas?: Consultas;
 }
 
 async function leerResumen(archivo: File): Promise<ResumenBancario> {
@@ -82,6 +84,7 @@ export function Bancos({
   resumenes = [],
   onAgregar = () => {},
   onQuitar = () => {},
+  consultas,
 }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [avisos, setAvisos] = useState<{ texto: string; error?: boolean }[]>(
@@ -575,6 +578,7 @@ export function Bancos({
               cuentas={resumen.cuentas}
               onRegistrar={onRegistrar}
               onDeshacer={onDeshacer}
+              consultas={consultas}
             />
           )}
         </>

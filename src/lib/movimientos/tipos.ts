@@ -94,9 +94,13 @@ export const CATEGORIAS_GASTO: [string, string][] = [
   ["5.3.01.027", "Otros gastos"],
 ];
 
+/** Algunos conceptos comparten cuenta y se distinguen con un sufijo ("2.1.04.007:cm"). */
+export const cuentaDeConcepto = (c: string) => c.split(":")[0];
+
 export const IMPUESTOS: [string, string][] = [
   ["2.1.04.002", "IVA"],
-  ["2.1.04.007", "Ingresos Brutos"],
+  ["2.1.04.007", "Ingresos Brutos (contribuyente local)"],
+  ["2.1.04.007:cm", "Ingresos Brutos - Convenio Multilateral"],
   ["2.1.04.005", "Impuesto a las Ganancias"],
   ["2.1.03.005", "Cargas sociales (F.931)"],
   ["2.1.04.012", "Autónomos / monotributo"],

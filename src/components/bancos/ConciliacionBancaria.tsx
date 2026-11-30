@@ -10,6 +10,16 @@ import {
   nombreTarjeta,
   sugerenciaDesdeBanco,
 } from "@/lib/bancos/conciliacion";
+import {
+  type ConsultaBanco,
+  PREGUNTA_GENERICA,
+  claveMovimiento,
+  excelConsultas,
+  nuevaConsulta,
+  textoConsultas,
+} from "@/lib/bancos/consultas";
+import { linkWhatsapp } from "@/lib/avisos/cobranza";
+import { descargar } from "@/lib/informes/informe";
 import { cuitConGuiones, fechaCorta, pesos } from "@/lib/formato";
 import { cuentaDelMovimiento } from "@/lib/movimientos/asiento";
 import {
@@ -33,6 +43,91 @@ interface Props {
   onRegistrar: (movimientos: Movimiento[]) => void;
   /** Deshace un cobro o pago ya registrado, para corregirlo. */
   onDeshacer?: (movimiento: Movimiento) => void;
+  consultas?: Consultas;
+}
+
+/** Consultas al cliente: las cargadas y qué hacer con ellas. */
+export interface Consultas {
+  lista: ConsultaBanco[];
+  empresa: string;
+  telefono?: string;
+  onConsultar: (c: ConsultaBanco) => Promise<void> | void;
+  onQuitar: (c: ConsultaBanco) => Promise<void> | void;
+  /** Avisa al cliente por los mensajes del sistema. */
+  onAvisar?: (texto: string) => Promise<void> | void;
+}
+
+/** Recuadro de una consulta al cliente en la fila del movimiento. */
+function FilaConsulta({
+  consulta,
+  onQuitar,
+}: {
+  consulta: ConsultaBanco;
+  onQuitar: () => void;
+}) {
+  return (
+    <div
+      className={`mt-1.5 rounded-md px-2 py-1.5 text-xs ${consulta.respuesta ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}`}
+    >
+      <div>
+        ❓ Consultado al cliente: {consulta.pregunta}{" "}
+        <button
+          type="button"
+          onClick={onQuitar}
+          className="ml-1 underline opacity-70 hover:opacity-100"
+        >
+          quitar
+        </button>
+      </div>
+      {consulta.respuesta ? (
+        <div className="mt-0.5 font-medium">
+          Respondió: “{consulta.respuesta}”
+        </div>
+      ) : (
+        <div className="mt-0.5 opacity-80">Esperando respuesta.</div>
+      )}
+    </div>
+  );
+}
+
+function Preguntar({
+  onGuardar,
+  onCancelar,
+}: {
+  onGuardar: (pregunta: string) => void;
+  onCancelar: () => void;
+}) {
+  const [texto, setTexto] = useState(PREGUNTA_GENERICA);
+  return (
+    <form
+      className="mt-1.5 flex flex-wrap gap-1.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onGuardar(texto);
+      }}
+    >
+      <input
+        aria-label="Pregunta para el cliente"
+        autoFocus
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+        className="min-w-0 flex-1 rounded-md border border-stone-300 px-2 py-1 text-xs"
+      />
+      <button
+        type="submit"
+        className="rounded bg-amber-600 px-2 py-1 text-xs font-medium text-white"
+      >
+        Guardar consulta
+      </button>
+      <button
+        type="button"
+        onClick={onCancelar}
+        className="rounded px-2 py-1 text-xs text-stone-500"
+      >
+        Cancelar
+      </button>
+    </form>
+  );
 }
 
 const FILTROS: [EstadoConciliacion | "todos", string, string][] = [
@@ -283,7 +378,21 @@ export function ConciliacionBancaria({
   cuentas,
   onRegistrar,
   onDeshacer,
+  consultas,
 }: Props) {
+  const [preguntando, setPreguntando] = useState<MovimientoBancario | null>(
+    null,
+  );
+  const [soloConsultas, setSoloConsultas] = useState(false);
+  const [copiado, setCopiado] = useState(false);
+  const [avisado, setAvisado] = useState(false);
+  const porClave = new Map(
+    (consultas?.lista ?? []).map((c) => [c.clave, c] as const),
+  );
+  const consultaDe = (f: FilaConciliacion) =>
+    porClave.get(claveMovimiento(f.movimiento, f.cuenta));
+  const sinResponder = (consultas?.lista ?? []).filter((c) => !c.respuesta);
+  const respondidas = (consultas?.lista ?? []).filter((c) => c.respuesta);
   const [filtro, setFiltro] = useState<EstadoConciliacion | "todos">(
     "sin_registrar",
   );
@@ -300,7 +409,9 @@ export function ConciliacionBancaria({
 
   const filas = conciliacion.filas.filter(
     (f) =>
-      (filtro === "todos" || f.estado === filtro) &&
+      (soloConsultas
+        ? !!consultaDe(f)
+        : filtro === "todos" || f.estado === filtro) &&
       (cuentaElegida === "todas" || f.cuenta === cuentaElegida),
   );
   const sugeridos = conciliacion.filas.filter((f) => f.sugerencia);
@@ -408,6 +519,93 @@ export function ConciliacionBancaria({
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {consultas && consultas.lista.length > 0 && (
+        <section className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-semibold text-amber-950">
+                ❓ Consultas al cliente
+              </h3>
+              <p className="text-sm text-amber-900">
+                {sinResponder.length} sin responder · {respondidas.length}{" "}
+                respondidas. El cliente las ve en su Inicio y las contesta ahí.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-sm">
+              <button
+                type="button"
+                onClick={() => setSoloConsultas((x) => !x)}
+                className="rounded-md border border-amber-300 bg-white px-3 py-1.5 font-medium"
+              >
+                {soloConsultas
+                  ? "Ver todos los movimientos"
+                  : "Ver solo las consultas"}
+              </button>
+              <button
+                type="button"
+                onClick={async () =>
+                  descargar(
+                    await excelConsultas(consultas.lista, consultas.empresa),
+                    `Consultas banco ${consultas.empresa}.xlsx`,
+                  )
+                }
+                className="rounded-md border border-amber-300 bg-white px-3 py-1.5 font-medium"
+              >
+                ⬇ Excel
+              </button>
+              {sinResponder.length > 0 && consultas.onAvisar && (
+                <button
+                  type="button"
+                  disabled={avisado}
+                  onClick={async () => {
+                    await consultas.onAvisar!(
+                      textoConsultas(consultas.lista, consultas.empresa),
+                    );
+                    setAvisado(true);
+                  }}
+                  className="rounded-md bg-marca px-3 py-1.5 font-medium text-white disabled:opacity-60"
+                >
+                  {avisado ? "✓ Avisado en Mensajes" : "Avisar por Mensajes"}
+                </button>
+              )}
+              {sinResponder.length > 0 &&
+                linkWhatsapp(
+                  consultas.telefono,
+                  textoConsultas(consultas.lista, consultas.empresa),
+                ) && (
+                  <a
+                    href={
+                      linkWhatsapp(
+                        consultas.telefono,
+                        textoConsultas(consultas.lista, consultas.empresa),
+                      )!
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-md bg-emerald-600 px-3 py-1.5 font-medium text-white"
+                  >
+                    WhatsApp
+                  </a>
+                )}
+              {sinResponder.length > 0 && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(
+                      textoConsultas(consultas.lista, consultas.empresa),
+                    );
+                    setCopiado(true);
+                  }}
+                  className="rounded-md border border-amber-300 bg-white px-3 py-1.5 font-medium"
+                >
+                  {copiado ? "✓ Copiado" : "Copiar texto"}
+                </button>
+              )}
+            </div>
+          </div>
         </section>
       )}
 
@@ -597,6 +795,39 @@ export function ConciliacionBancaria({
                             Registrar…
                           </button>
                         )}
+                        {consultas &&
+                          (() => {
+                            const c = consultaDe(f);
+                            if (c)
+                              return (
+                                <FilaConsulta
+                                  consulta={c}
+                                  onQuitar={() => consultas.onQuitar(c)}
+                                />
+                              );
+                            if (f.estado === "conciliado") return null;
+                            if (preguntando === m)
+                              return (
+                                <Preguntar
+                                  onGuardar={async (pregunta) => {
+                                    await consultas.onConsultar(
+                                      nuevaConsulta(m, f.cuenta, pregunta),
+                                    );
+                                    setPreguntando(null);
+                                  }}
+                                  onCancelar={() => setPreguntando(null)}
+                                />
+                              );
+                            return registrando !== m ? (
+                              <button
+                                type="button"
+                                onClick={() => setPreguntando(m)}
+                                className="mt-1 rounded px-2 py-0.5 text-xs text-amber-800 underline hover:text-amber-950"
+                              >
+                                ❓ Consultar al cliente
+                              </button>
+                            ) : null;
+                          })()}
                         {registrando === m && f.estado !== "conciliado" && (
                           <Registrar
                             fila={f}

@@ -1,6 +1,7 @@
 import { cuitValido } from "@/lib/tickets/validar";
 import { nombreCuenta } from "@/lib/plan/plan";
 import {
+  cuentaDeConcepto,
   entraPlata,
   medio,
   type Movimiento,
@@ -40,7 +41,7 @@ export function cuentaDelMovimiento(m: Movimiento): string {
     case "sueldo":
       return m.cuenta ?? "2.1.03.001";
     case "impuesto":
-      return m.cuenta ?? "2.1.04.015";
+      return m.cuenta ? cuentaDeConcepto(m.cuenta) : "2.1.04.015";
     case "socios":
       return m.cuenta ?? "1.1.04.024";
     case "tarjeta":

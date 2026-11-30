@@ -8,6 +8,7 @@ import type { Movimiento } from "@/lib/movimientos/tipos";
 import type { TicketExtraido } from "@/lib/tickets/esquema";
 import type { ConfigUnidades, Unidad } from "@/lib/unidades/unidades";
 import type { OrdenTrabajo } from "@/lib/ordenes/ordenes";
+import type { ConsultaBanco } from "@/lib/bancos/consultas";
 import type { ClientePlanilla } from "@/lib/ordenes/planilla";
 import { INDICES_FACPCE, type Indices } from "@/lib/inflacion/indices";
 import type { CorreccionesAxi } from "@/lib/impuestos/axi";
@@ -1285,6 +1286,68 @@ export class Repositorio {
       );
       fallar(error, "guardar los clientes");
     }
+  }
+
+  // Consultas al cliente sobre el banco -----------------------------------------------------------
+
+  async consultasBanco(empresaId: string): Promise<ConsultaBanco[]> {
+    const { data, error } = await this.db
+      .from("consultas_banco")
+      .select("*")
+      .eq("empresa_id", empresaId)
+      .order("fecha");
+    fallar(error, "leer las consultas del banco");
+    return (data ?? []).map((c) => ({
+      id: c.id,
+      clave: c.clave,
+      fecha: c.fecha,
+      descripcion: c.descripcion,
+      importe: Number(c.importe),
+      cuenta: c.cuenta,
+      pregunta: c.pregunta,
+      respuesta: c.respuesta,
+      respondidaEn: c.respondida_en,
+    }));
+  }
+
+  async guardarConsulta(empresaId: string, c: ConsultaBanco): Promise<string> {
+    const { data, error } = await this.db
+      .from("consultas_banco")
+      .upsert(
+        {
+          empresa_id: empresaId,
+          clave: c.clave,
+          fecha: c.fecha,
+          descripcion: c.descripcion,
+          importe: c.importe,
+          cuenta: c.cuenta,
+          pregunta: c.pregunta,
+        },
+        { onConflict: "empresa_id,clave" },
+      )
+      .select("id")
+      .single();
+    fallar(error, "guardar la consulta");
+    return data!.id;
+  }
+
+  async responderConsulta(id: string, respuesta: string) {
+    const { error } = await this.db
+      .from("consultas_banco")
+      .update({
+        respuesta: respuesta.trim(),
+        respondida_en: respuesta.trim() ? new Date().toISOString() : null,
+      })
+      .eq("id", id);
+    fallar(error, "guardar la respuesta");
+  }
+
+  async borrarConsulta(id: string) {
+    const { error } = await this.db
+      .from("consultas_banco")
+      .delete()
+      .eq("id", id);
+    fallar(error, "quitar la consulta");
   }
 
   // Órdenes de trabajo ---------------------------------------------------------------------------
