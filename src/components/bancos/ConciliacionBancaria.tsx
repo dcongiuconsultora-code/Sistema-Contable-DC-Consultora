@@ -204,6 +204,7 @@ function Registrar({
   const [partes, setPartes] = useState<Record<string, string>>({});
   /** Cuenta contable elegida a mano (vacía = la que corresponde según el tipo). */
   const [imputacion, setImputacion] = useState<string | undefined>(undefined);
+  const [textoImputacion, setTextoImputacion] = useState("");
   const conceptos =
     tipo === "socios"
       ? OPERACIONES_SOCIOS.filter(
@@ -245,7 +246,7 @@ function Registrar({
     medio,
     contraparte: contraparte.trim(),
     cuitContraparte: propuesta?.cuitContraparte || sugerido.cuit,
-    cuenta: conceptos ? cuenta : undefined,
+    cuenta: conceptos ? cuenta || undefined : undefined,
     // Lo que sale del banco sin factura cargada va directo al gasto; los honorarios, contra Proveedores.
     conFactura:
       tipo === "honorarios" ? conFactura : tipo === "gasto" ? false : undefined,
@@ -275,6 +276,9 @@ function Registrar({
         onChange={(e) => {
           setTipo(e.target.value as TipoMovimiento);
           setCuenta("");
+          // La imputación elegida a mano era para el tipo anterior.
+          setImputacion(undefined);
+          setTextoImputacion("");
         }}
         className="rounded-md border border-stone-300 bg-white px-2 py-1.5 text-sm"
       >
@@ -288,7 +292,11 @@ function Registrar({
         <select
           aria-label="Concepto"
           value={cuenta}
-          onChange={(e) => setCuenta(e.target.value)}
+          onChange={(e) => {
+            setCuenta(e.target.value);
+            setImputacion(undefined);
+            setTextoImputacion("");
+          }}
           className="min-w-0 rounded-md border border-stone-300 bg-white px-2 py-1.5 text-sm"
         >
           <option value="">Elegí el concepto…</option>
@@ -369,7 +377,9 @@ function Registrar({
         <input
           aria-label="Cambiar la imputación contable"
           list="cuentas-imputacion-banco"
+          value={textoImputacion}
           onChange={(e) => {
+            setTextoImputacion(e.target.value);
             const codigo = e.target.value.trim().split(/\s+/)[0];
             if (!e.target.value.trim()) setImputacion(undefined);
             else if (IMPUTABLES.some((c) => c.codigo === codigo))
