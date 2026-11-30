@@ -876,6 +876,20 @@ export function Importador({
     bancoSinRegistrar: conciliacion?.totales.sin_registrar.cantidad ?? 0,
     bancoSugeridos: conciliacion?.totales.sugerido.cantidad ?? 0,
     ticketsPendientes: ticketsPendientes.length,
+    banco:
+      resumenBanco?.hasta && conciliacion
+        ? {
+            hasta: resumenBanco.hasta,
+            saldo: resumenBanco.cuentas
+              .filter((c) => c.moneda === "ARS")
+              .reduce((t, c) => t + (c.saldoFinal ?? 0), 0),
+            sinRegistrar: conciliacion.filas
+              .filter(
+                (f) => f.estado === "sin_registrar" || f.estado === "sugerido",
+              )
+              .reduce((t, f) => t + f.movimiento.importe, 0),
+          }
+        : undefined,
   };
   const empresa = conexion
     ? conexion.empresa.razon_social

@@ -34,6 +34,8 @@ export interface Alertas {
   bancoSinRegistrar: number;
   bancoSugeridos: number;
   ticketsPendientes: number;
+  /** Lo que dice el último resumen del banco y lo que todavía falta registrar de él. */
+  banco?: { hasta: string; saldo: number; sinRegistrar: number };
 }
 
 interface Props {
@@ -599,7 +601,7 @@ export function Tablero({
     });
   if (alertas.bancoSinRegistrar || alertas.bancoSugeridos)
     pendientes.push({
-      texto: `${plural(alertas.bancoSinRegistrar + alertas.bancoSugeridos, "movimiento", "movimientos")} del banco sin registrar`,
+      texto: `${plural(alertas.bancoSinRegistrar + alertas.bancoSugeridos, "movimiento", "movimientos")} del banco sin registrar${alertas.banco && Math.abs(alertas.banco.sinRegistrar) >= 1 ? ` (${compacto(Math.abs(alertas.banco.sinRegistrar))} netos): hasta registrarlos, la caja no coincide con el banco` : ""}`,
       accion: "Conciliar",
       ir: "bancos",
       tono: "atencion",
@@ -643,6 +645,11 @@ export function Tablero({
           {
             titulo: "Tenés en caja y bancos",
             valor: compacto(b.disponibilidades),
+            extra: alertas.banco
+              ? Math.abs(alertas.banco.sinRegistrar) >= 1
+                ? `⚠ Falta registrar ${compacto(Math.abs(alertas.banco.sinRegistrar))} que ${alertas.banco.sinRegistrar < 0 ? "salió" : "entró"} del banco. Según el banco al ${fechaCorta(alertas.banco.hasta)}: ${compacto(alertas.banco.saldo)}`
+                : `Según el banco al ${fechaCorta(alertas.banco.hasta)}: ${compacto(alertas.banco.saldo)}`
+              : undefined,
           },
           {
             titulo: "Te deben tus clientes",
