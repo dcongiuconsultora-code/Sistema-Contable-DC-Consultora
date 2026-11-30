@@ -91,6 +91,7 @@ export const CATEGORIAS_GASTO: [string, string][] = [
   ["5.2.01.004", "Publicidad"],
   ["5.2.01.005", "Fletes"],
   ["5.3.01.024", "Gastos bancarios"],
+  ["5.2.01.012", "Gastos comisiones Posnet"],
   ["5.3.01.027", "Otros gastos"],
 ];
 

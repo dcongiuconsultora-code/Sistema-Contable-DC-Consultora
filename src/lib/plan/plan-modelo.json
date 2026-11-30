@@ -2192,6 +2192,14 @@
     "naturaleza": "Deudora"
   },
   {
+    "codigo": "5.2.01.012",
+    "nombre": "Gastos comisiones Posnet",
+    "imputable": true,
+    "tipo": "RESULTADO_NEGATIVO",
+    "rubro": "Gastos de Comercialización",
+    "naturaleza": "Deudora"
+  },
+  {
     "codigo": "5.3",
     "nombre": "GASTOS DE ADMINISTRACIÓN",
     "imputable": false,

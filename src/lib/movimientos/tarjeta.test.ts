@@ -57,4 +57,19 @@ describe("pago de tarjeta de crédito", () => {
         .cuenta,
     ).not.toBe("2.1.01.004");
   });
+
+  it("las comisiones del Posnet van a su cuenta", () => {
+    const m = {
+      fecha: "2026-11-10",
+      descripcion: "COMISION POSNET LIQ 123",
+      importe: -2500,
+    };
+    expect(clasificarMovimiento(m as never).cuenta).toBe("5.2.01.012");
+    expect(
+      clasificarMovimiento({
+        ...m,
+        descripcion: "COMISION MANTENIMIENTO CUENTA",
+      } as never).cuenta,
+    ).toBe("5.3.01.024");
+  });
 });
