@@ -9,6 +9,7 @@ import {
 } from "@/lib/avisos/avisos";
 import type { Empresa, Repositorio } from "@/lib/datos/repositorio";
 import { vencimientos } from "@/lib/vencimientos/vencimientos";
+import { linkWhatsapp } from "@/lib/avisos/cobranza";
 
 function hoyIso() {
   const d = new Date();
@@ -28,6 +29,90 @@ function cuando(iso: string) {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+/** Mandar el aviso por WhatsApp a cada empresa elegida, de a una (sin servicios pagos). */
+function WhatsappAvisos({
+  empresas,
+  textos,
+  abiertos,
+  onAbierto,
+  copiado,
+  onCopiar,
+}: {
+  empresas: Empresa[];
+  textos: Map<string, { asunto: string; cuerpo: string }>;
+  abiertos: Set<string>;
+  onAbierto: (id: string) => void;
+  copiado: boolean;
+  onCopiar: () => void;
+}) {
+  const link = (e: Empresa) => {
+    const t = textos.get(e.id);
+    return t ? linkWhatsapp(e.telefono, `*${t.asunto}*\n\n${t.cuerpo}`) : null;
+  };
+  const conTelefono = empresas.filter((e) => link(e));
+  const sinTelefono = empresas.filter((e) => !link(e));
+  const siguiente = conTelefono.find((e) => !abiertos.has(e.id));
+  const abrir = (e: Empresa) => {
+    window.open(link(e)!, "_blank", "noopener");
+    onAbierto(e.id);
+  };
+  return (
+    <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="font-semibold text-emerald-950">
+            Mandar por WhatsApp
+          </h3>
+          <p className="text-emerald-900">
+            {abiertos.size} de {conTelefono.length} abiertos. Cada botón abre
+            WhatsApp con el mensaje escrito: solo tenés que tocar Enviar.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {siguiente && (
+            <button
+              type="button"
+              onClick={() => abrir(siguiente)}
+              className="rounded-md bg-emerald-600 px-3 py-1.5 font-medium text-white"
+            >
+              Siguiente: {siguiente.razon_social} →
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onCopiar}
+            className="rounded-md border border-emerald-300 bg-white px-3 py-1.5 font-medium"
+          >
+            {copiado
+              ? "✓ Copiado"
+              : "Copiar texto (para una lista de difusión)"}
+          </button>
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {conTelefono.map((e) => (
+          <button
+            key={e.id}
+            type="button"
+            onClick={() => abrir(e)}
+            className={`rounded-full border px-3 py-1 ${abiertos.has(e.id) ? "border-emerald-300 bg-emerald-100 text-emerald-800" : "border-emerald-300 bg-white hover:bg-emerald-50"}`}
+          >
+            {abiertos.has(e.id) ? "✓ " : ""}
+            {e.razon_social}
+          </button>
+        ))}
+      </div>
+      {sinTelefono.length > 0 && (
+        <p className="mt-2 text-xs text-emerald-900/80">
+          Sin teléfono en la ficha (no se puede abrir WhatsApp):{" "}
+          {sinTelefono.map((e) => e.razon_social).join(", ")}. Cargalo con “📇
+          Datos” en la tarjeta del cliente.
+        </p>
+      )}
+    </div>
+  );
 }
 
 type Enviado = Awaited<ReturnType<Repositorio["avisosEnviados"]>>[number];
@@ -53,6 +138,9 @@ export function Avisos({
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [recordando, setRecordando] = useState(false);
+  /** Empresas a las que ya se les abrió el WhatsApp con el aviso (en esta pantalla). */
+  const [porWhatsapp, setPorWhatsapp] = useState<Set<string>>(new Set());
+  const [copiado, setCopiado] = useState(false);
 
   async function recordarAhora() {
     setError(null);
@@ -340,6 +428,21 @@ export function Avisos({
             );
           })}
       </div>
+      {destino.size > 0 && cuerpo.trim() && (
+        <WhatsappAvisos
+          empresas={empresas.filter((e) => destino.has(e.id))}
+          textos={textos}
+          abiertos={porWhatsapp}
+          onAbierto={(id) => setPorWhatsapp((s) => new Set(s).add(id))}
+          copiado={copiado}
+          onCopiar={async () => {
+            const t = vista ?? { asunto, cuerpo };
+            await navigator.clipboard.writeText(`*${t.asunto}*\n\n${t.cuerpo}`);
+            setCopiado(true);
+          }}
+        />
+      )}
+
       {aviso && <p className="text-sm text-emerald-700">{aviso}</p>}
       {error && <p className="text-sm text-red-700">{error}</p>}
 
