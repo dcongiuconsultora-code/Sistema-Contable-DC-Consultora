@@ -98,7 +98,7 @@ export function conciliarResumen(
     const candidatas = cercanas.filter(
       (c) =>
         !usadas.has(c) &&
-        Math.abs(c.total - importe) <= 1 &&
+        Math.abs(c.total - importe) <= (importe < 100 ? 0.01 : 1) &&
         c.fecha <= hasta &&
         c.fecha >= desde &&
         (!cuit || c.cuitContraparte === cuit),
