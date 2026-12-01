@@ -155,4 +155,35 @@ describe("conciliar con las facturas cargadas", () => {
     );
     expect(c.filas[1].estado).not.toBe("sugerido");
   });
+
+  it("el impuesto al débito no se toma como pago de una factura del mismo importe", () => {
+    const r: ResumenBancario = {
+      banco: "Macro",
+      titular: "",
+      cuit: "",
+      desde: "2026-10-01",
+      hasta: "2026-10-31",
+      controles: [],
+      cuentas: [
+        {
+          banco: "Macro",
+          tipo: "CUENTA CORRIENTE",
+          numero: "1",
+          moneda: "ARS",
+          saldoInicial: 0,
+          saldoFinal: 0,
+          impuestoDebitosCreditos: 0,
+          movimientos: [
+            mov("2026-10-28", -242.53, "N/D DBCR 25413 S/DB TASA GRAL"),
+          ],
+        },
+      ],
+    };
+    const c = conciliarResumen(r, [], undefined, {
+      ventas: [],
+      compras: [factura("30500010084", 242.53, "2026-10-20", 9)],
+    });
+    expect(c.filas[0].estado).toBe("automatico");
+    expect(c.filas[0].clasificacion.cuenta).toBe("1.1.04.017");
+  });
 });

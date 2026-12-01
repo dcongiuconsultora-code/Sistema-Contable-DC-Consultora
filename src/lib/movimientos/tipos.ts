@@ -108,6 +108,7 @@ export const IMPUESTOS: [string, string][] = [
   ["2.1.04.013", "Plan de pagos ARCA"],
   ["2.1.04.014", "Plan de pagos provincial"],
   ["2.1.04.010", "Tasas municipales"],
+  ["1.1.04.017", "Impuesto a los débitos y créditos (ley 25.413)"],
   ["2.1.04.015", "Otro impuesto"],
 ];
 

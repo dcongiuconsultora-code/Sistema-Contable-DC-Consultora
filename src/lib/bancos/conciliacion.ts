@@ -133,6 +133,7 @@ export function conciliarResumen(
   const sugerir = (
     m: MovimientoBancario,
     cuenta: string,
+    automatica = false,
   ): Movimiento | undefined => {
     const { cuit, nombre } = sugerenciaDesdeBanco(m);
     const base = {
@@ -149,6 +150,9 @@ export function conciliarResumen(
       ? cuit
       : clientePorNombre.get(normalizarNombre(nombre));
     if (m.importe > 0) {
+      // Un movimiento que ya resuelven las reglas (impuestos, comisiones...) no se toma como el
+      // cobro de una factura solo porque coincide el importe.
+      if (automatica && !cuitCliente) return undefined;
       const factura = facturaDe(facturas.ventas, m, cuitCliente);
       const cuitFinal = cuitCliente ?? factura?.cuitContraparte;
       if (!cuitFinal) return undefined;
@@ -169,6 +173,7 @@ export function conciliarResumen(
         ? cuit
         : (proveedorPorNombre.get(normalizarNombre(nombre)) ??
           proveedorPorNombre.get(normalizarNombre(m.descripcion)));
+      if (automatica && !cuitProveedor) return undefined;
       const factura = facturaDe(facturas.compras, m, cuitProveedor);
       const cuitFinal = cuitProveedor ?? factura?.cuitContraparte;
       if (cuitFinal) {
@@ -198,7 +203,9 @@ export function conciliarResumen(
   const filas: FilaConciliacion[] = todos.map(({ m, cuenta }) => {
     const delCliente = cruces.get(m);
     const clasificacion = clasificarMovimiento(m);
-    const sugerencia = delCliente ? undefined : sugerir(m, cuenta);
+    const sugerencia = delCliente
+      ? undefined
+      : sugerir(m, cuenta, clasificacion.automatica);
     const estado: EstadoConciliacion = delCliente
       ? "conciliado"
       : sugerencia
