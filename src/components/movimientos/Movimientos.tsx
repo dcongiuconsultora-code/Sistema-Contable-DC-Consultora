@@ -785,9 +785,33 @@ export function Movimientos({
       )}
 
       <section className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-sm">
-        <h3 className="border-b border-stone-200 px-4 py-3 font-semibold">
-          Movimientos cargados ({movimientos.length})
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-4 py-3">
+          <h3 className="font-semibold">
+            Movimientos cargados ({movimientos.length})
+          </h3>
+          {vista === "estudio" && cuenta("enviado") > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (
+                  confirm(
+                    `¿Aprobar los ${cuenta("enviado")} movimientos que cargó el cliente y están para revisar?`,
+                  )
+                )
+                  onMovimientos(
+                    movimientos.map((x) =>
+                      x.estado === "enviado"
+                        ? { ...x, estado: "aprobado", observacion: undefined }
+                        : x,
+                    ),
+                  );
+              }}
+              className="rounded-md bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
+            >
+              ✓ Aprobar los {cuenta("enviado")} para revisar
+            </button>
+          )}
+        </div>
         {movimientos.length === 0 ? (
           <p className="p-6 text-sm text-stone-500">
             Todavía no hay movimientos. Elegí arriba qué querés registrar.
