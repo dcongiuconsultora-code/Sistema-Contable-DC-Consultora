@@ -1,5 +1,6 @@
 import type { Cell, Workbook, Worksheet } from "exceljs";
 import { coeficiente, type Indices, mesDe } from "@/lib/inflacion/indices";
+import { type Comparativo, aplicarComparativo } from "./comparativo";
 import { cuitConGuiones } from "@/lib/formato";
 import type { Asiento } from "./diario";
 import {
@@ -713,6 +714,8 @@ export async function armarExcelRT54(
   asientos: Asiento[],
   /** Los mismos índices con que se calcularon los estados (null = cifras históricas). */
   indices: Indices | null,
+  /** Estados y anexos del ejercicio anterior, del balance importado. */
+  comparativo?: Comparativo | null,
 ): Promise<ArrayBuffer> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
@@ -760,6 +763,8 @@ export async function armarExcelRT54(
   anexoCostoVentas(wb, e);
   anexoGastos(wb, e);
   notas(wb, e);
+  if (comparativo)
+    aplicarComparativo(wb, comparativo, e.reexpresion?.coeficienteInicio ?? 1);
   hojaAjuste(wb, e);
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }

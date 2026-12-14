@@ -1,3 +1,4 @@
+import { type Comparativo, leerComparativo } from "./comparativo";
 import {
   cuenta as datosCuenta,
   nombreCuenta,
@@ -23,6 +24,8 @@ export interface BalanceLeido {
   /** Totales que informa el propio balance, para controlar. */
   totalActivo: number | null;
   totalPasivoPN: number | null;
+  /** Importes de los estados y anexos del ejercicio, para el comparativo del balance siguiente. */
+  comparativo?: Comparativo;
 }
 
 /** Hojas de un Excel: nombre → filas. */
@@ -327,6 +330,7 @@ function leerRT54(hojas: Hojas): BalanceLeido | null {
     renglones,
     totalActivo: totalDe(hojas[esp], /^total del activo$/i),
     totalPasivoPN: totalDe(hojas[esp], /total del pasivo y patrimonio/i),
+    comparativo: leerComparativo(hojas),
   };
 }
 

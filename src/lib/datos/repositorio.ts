@@ -9,6 +9,7 @@ import type { TicketExtraido } from "@/lib/tickets/esquema";
 import type { ConfigUnidades, Unidad } from "@/lib/unidades/unidades";
 import type { OrdenTrabajo } from "@/lib/ordenes/ordenes";
 import type { ConsultaBanco } from "@/lib/bancos/consultas";
+import type { Comparativo } from "@/lib/contabilidad/comparativo";
 import type { ClientePlanilla } from "@/lib/ordenes/planilla";
 import { INDICES_FACPCE, type Indices } from "@/lib/inflacion/indices";
 import type { CorreccionesAxi } from "@/lib/impuestos/axi";
@@ -99,6 +100,8 @@ export interface DatosCierre {
   mapeoApertura?: Record<string, string>;
   /** Saldos de inicio con que se armó este ejercicio (se guardan al cerrarlo, para poder volver). */
   saldosInicioEjercicio?: { fecha: string; saldos: Record<string, number> };
+  /** Estados y anexos de este ejercicio tal como se presentaron (comparativo del siguiente). */
+  comparativo?: Comparativo;
 }
 
 export interface Mensaje {

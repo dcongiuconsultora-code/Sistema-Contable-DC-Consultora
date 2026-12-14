@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  type Comparativo,
+  resultadosAnteriores,
+} from "@/lib/contabilidad/comparativo";
 import { useEffect, useMemo, useState } from "react";
 import { leerXlsx } from "@/lib/arca/leer-archivo";
 import type { Asiento } from "@/lib/contabilidad/diario";
@@ -186,8 +190,16 @@ function Vista({ e }: { e: EstadosContables }) {
         <Tabla
           titulo="Concepto"
           renglones={e.resultados}
-          total={["Ganancia (pérdida) del ejercicio", e.resultado, null]}
-          conAnterior={false}
+          total={[
+            "Ganancia (pérdida) del ejercicio",
+            e.resultado,
+            e.resultados.some((x) => x.anterior !== null)
+              ? Math.round(
+                  e.resultados.reduce((t, x) => t + (x.anterior ?? 0), 0) * 100,
+                ) / 100
+              : null,
+          ]}
+          conAnterior={e.resultados.some((x) => x.anterior !== null)}
         />
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
           <dt className="text-stone-500">Ganancia bruta</dt>
@@ -400,6 +412,15 @@ export function Balance({
   const [homogenea, setHomogenea] = useState(true);
   const [indices, setIndices] = useState<Indices>(INDICES_FACPCE);
   const [datos, setDatos] = useState<DatosCierre>({});
+  /** Estados del ejercicio anterior, del balance importado (columna comparativo). */
+  const [comparativo, setComparativo] = useState<Comparativo | null>(null);
+  useEffect(() => {
+    if (!repo || !iniciales.fecha) return;
+    repo
+      .cierre(empresa.id, iniciales.fecha)
+      .then((d) => setComparativo(d?.comparativo ?? null))
+      .catch(() => setComparativo(null));
+  }, [repo, empresa.id, iniciales.fecha]);
   const [inventario, setInventario] = useState<Record<string, string>>({});
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -457,16 +478,23 @@ export function Balance({
   const calculo = useMemo(() => {
     if (!valido) return { estados: null, problema: null };
     try {
-      return {
-        estados: calcularEstados({
-          asientos,
-          iniciales,
-          cierre,
-          indices: homogenea ? indices : null,
-          existenciaFinal,
-        }),
-        problema: null,
-      };
+      const e = calcularEstados({
+        asientos,
+        iniciales,
+        cierre,
+        indices: homogenea ? indices : null,
+        existenciaFinal,
+      });
+      const anteriores = resultadosAnteriores(
+        comparativo,
+        e.reexpresion?.coeficienteInicio ?? 1,
+      );
+      if (anteriores)
+        e.resultados = e.resultados.map((r) => ({
+          ...r,
+          anterior: anteriores[r.clave] ?? r.anterior,
+        }));
+      return { estados: e, problema: null };
     } catch (e) {
       return {
         estados: null,
@@ -481,6 +509,7 @@ export function Balance({
     homogenea,
     indices,
     existenciaFinal,
+    comparativo,
   ]);
   const estados = calculo.estados;
 
@@ -525,6 +554,7 @@ export function Balance({
       },
       asientos,
       homogenea ? indices : null,
+      comparativo,
     );
   }
 

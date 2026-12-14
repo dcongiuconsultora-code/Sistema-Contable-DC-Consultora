@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { hayComparativo } from "@/lib/contabilidad/comparativo";
 import {
   asientoApertura,
   type BalanceLeido,
@@ -98,11 +99,18 @@ export function ImportarBalance({
       const previo =
         (await repo.cierre(empresaId, fecha).catch(() => null)) ?? {};
       await repo
-        .guardarCierre(empresaId, fecha, { ...previo, mapeoApertura })
+        .guardarCierre(empresaId, fecha, {
+          ...previo,
+          mapeoApertura,
+          ...(hayComparativo(leido?.comparativo)
+            ? { comparativo: leido!.comparativo }
+            : {}),
+        })
         .catch(() => {});
     }
+    const cuadros = Object.keys(leido?.comparativo ?? {}).length;
     setListo(
-      `Listo: se cargaron ${Object.keys(nuevos.saldos).length} cuentas como saldos de inicio al ${fechaCorta(fecha)}. El ejercicio nuevo empieza el ${fechaCorta(asiento?.fecha ?? fecha)}.`,
+      `Listo: se cargaron ${Object.keys(nuevos.saldos).length} cuentas como saldos de inicio al ${fechaCorta(fecha)}. El ejercicio nuevo empieza el ${fechaCorta(asiento?.fecha ?? fecha)}.${cuadros ? ` También se guardaron ${cuadros} cuadros del ejercicio (resultados, evolución del patrimonio, flujo de efectivo, anexos y notas) para la columna comparativo del balance siguiente.` : ""}`,
     );
     setLeido(null);
   }
