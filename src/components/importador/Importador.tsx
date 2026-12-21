@@ -91,6 +91,7 @@ import {
 } from "@/lib/iva/liquidacion";
 import { nombrePeriodo } from "@/lib/formato";
 import { OrdenesTrabajo } from "@/components/ordenes/OrdenesTrabajo";
+import { CargarComprobante } from "./CargarComprobante";
 import { ConsultasCliente } from "@/components/bancos/ConsultasCliente";
 import type { ConsultaBanco } from "@/lib/bancos/consultas";
 import { type LectorTicket, leerConServidor } from "@/lib/tickets/lector";
@@ -357,6 +358,11 @@ export function Importador({
     proveedores: Contraparte[];
   }>({ clientes: [], proveedores: [] });
   const [avisoImportacion, setAvisoImportacion] = useState<string | null>(null);
+  /** Carga a mano de un comprobante (ventas o compras) y tickets dentro de Compras. */
+  const [cargaManual, setCargaManual] = useState<"ventas" | "compras" | null>(
+    null,
+  );
+  const [ticketsEnCompras, setTicketsEnCompras] = useState(false);
   const [iibbGuardadas, setIibbGuardadas] = useState<Record<string, DatosIibb>>(
     {},
   );
@@ -1153,16 +1159,26 @@ export function Importador({
           ]
         : [
             [
-              "IVA",
+              "Ventas",
               [
                 {
-                  texto: "Importar de ARCA · Libro IVA Ventas",
+                  texto: "Libro IVA Ventas (ARCA, a mano)",
                   destino: { seccion: "arca", pestana: "ventas" },
                 },
+              ],
+            ],
+            [
+              "Compras",
+              [
                 {
-                  texto: "Libro IVA Compras",
+                  texto: "Libro IVA Compras (ARCA, a mano, ticket)",
                   destino: { seccion: "arca", pestana: "compras" },
                 },
+              ],
+            ],
+            [
+              "IVA",
+              [
                 {
                   texto: "Liquidación de IVA",
                   destino: {
@@ -1333,6 +1349,20 @@ export function Importador({
       : []),
   ];
 
+  const panelTickets = (
+    <Tickets
+      cuitCliente={cuitCliente}
+      onCuitCliente={setCuitElegido}
+      comprasArca={compras?.comprobantes ?? []}
+      tickets={tickets}
+      onTickets={actualizarTickets}
+      lector={lector}
+      sinLector={sinLector}
+      ticketEjemplo={() => descargarEjemplo("ticket-ejemplo.jpg", "image/jpeg")}
+      unidades={unidades}
+    />
+  );
+
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-white/90 backdrop-blur">
@@ -1413,6 +1443,29 @@ export function Importador({
             </button>
           </div>
         </div>
+      )}
+      {cargaManual && (
+        <CargarComprobante
+          operacion={cargaManual}
+          onCerrar={() => setCargaManual(null)}
+          onGuardar={async (c) => {
+            if (!repo || !empresaId)
+              throw new Error(
+                "Para cargar comprobantes a mano entrá a una empresa.",
+              );
+            await repo.guardarComprobantes(
+              empresaId,
+              cargaManual,
+              [c],
+              `Carga manual ${c.tipoNombre} ${String(c.puntoVenta).padStart(5, "0")}-${String(c.numeroDesde).padStart(8, "0")}`,
+            );
+            await recargar();
+            setAvisoImportacion(
+              `${c.tipoNombre} ${String(c.puntoVenta).padStart(5, "0")}-${String(c.numeroDesde).padStart(8, "0")} cargada a mano en ${cargaManual === "ventas" ? "Ventas" : "Compras"} (período ${nombrePeriodo(c.periodo)}).`,
+            );
+            setCargaManual(null);
+          }}
+        />
       )}
       {cobroPago && (
         <CobrarPagar
@@ -1825,19 +1878,7 @@ export function Importador({
               cuenta dos veces.
             </p>
           </section>
-          <Tickets
-            cuitCliente={cuitCliente}
-            onCuitCliente={setCuitElegido}
-            comprasArca={compras?.comprobantes ?? []}
-            tickets={tickets}
-            onTickets={actualizarTickets}
-            lector={lector}
-            sinLector={sinLector}
-            ticketEjemplo={() =>
-              descargarEjemplo("ticket-ejemplo.jpg", "image/jpeg")
-            }
-            unidades={unidades}
-          />
+          {panelTickets}
         </div>
         <div hidden={seccion !== "bancos"}>
           <section className="mb-6">
@@ -1899,12 +1940,22 @@ export function Importador({
         <div hidden={seccion !== "arca"} className="space-y-6">
           <section>
             <h1 className="text-2xl font-semibold">
-              {esMono ? "Ventas y compras" : "Importar desde ARCA"}
+              {esMono
+                ? "Ventas y compras"
+                : pestana === "ventas"
+                  ? "Ventas"
+                  : pestana === "compras"
+                    ? "Compras"
+                    : "Importar desde ARCA"}
             </h1>
             <p className="mt-1 max-w-3xl text-stone-600">
-              {esMono
-                ? "Descargá de ARCA (Mis Comprobantes) las facturas emitidas y las recibidas y subilas acá: se arma el listado de ventas y de compras, y la facturación de 12 meses para controlar la categoría."
-                : "Descargá de ARCA los comprobantes emitidos y recibidos y las retenciones del cliente, y subilos acá. Se arman solos los libros de IVA, el resumen de retenciones y percepciones y la liquidación del período."}
+              {!esMono && pestana === "ventas"
+                ? "Las facturas que emitió la empresa: se importan de ARCA (Mis Comprobantes emitidos) o se cargan a mano las que todavía no aparecen. Con ellas se arma el Libro IVA Ventas."
+                : !esMono && pestana === "compras"
+                  ? "Las facturas y tickets de compras y gastos: se importan de ARCA (Mis Comprobantes recibidos), se cargan a mano o se suben en foto o PDF. Con ellas se arma el Libro IVA Compras."
+                  : esMono
+                    ? "Descargá de ARCA (Mis Comprobantes) las facturas emitidas y las recibidas y subilas acá: se arma el listado de ventas y de compras, y la facturación de 12 meses para controlar la categoría."
+                    : "Descargá de ARCA los comprobantes emitidos y recibidos y las retenciones del cliente, y subilos acá. Se arman solos los libros de IVA, el resumen de retenciones y percepciones y la liquidación del período."}
               {conexion
                 ? " Lo que subas queda guardado; si subís dos veces el mismo archivo, no se duplica."
                 : " En el prototipo los archivos se leen en tu navegador y no se guardan."}
@@ -1919,7 +1970,65 @@ export function Importador({
             </button>
           </section>
 
+          {(pestana === "ventas" || pestana === "compras") && (
+            <section className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm">
+              <h2 className="text-sm font-semibold text-stone-700">
+                ¿Cómo querés cargar{" "}
+                {pestana === "ventas" ? "las ventas" : "las compras"}?
+              </h2>
+              <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    document
+                      .getElementById("zonas-arca")
+                      ?.scrollIntoView({ behavior: "smooth" })
+                  }
+                  className="rounded-xl border border-stone-200 p-3 text-left hover:border-marca"
+                >
+                  <span className="block font-medium">
+                    ⬆ Importar desde ARCA
+                  </span>
+                  <span className="block text-xs text-stone-500">
+                    El Excel de Mis Comprobantes{" "}
+                    {pestana === "ventas" ? "emitidos" : "recibidos"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCargaManual(pestana)}
+                  className="rounded-xl border border-stone-200 p-3 text-left hover:border-marca"
+                >
+                  <span className="block font-medium">✍ Cargar a mano</span>
+                  <span className="block text-xs text-stone-500">
+                    Un comprobante que todavía no está en ARCA
+                  </span>
+                </button>
+                {pestana === "compras" && (
+                  <button
+                    type="button"
+                    onClick={() => setTicketsEnCompras((x) => !x)}
+                    className={`rounded-xl border p-3 text-left hover:border-marca ${ticketsEnCompras ? "border-marca bg-marca-claro" : "border-stone-200"}`}
+                  >
+                    <span className="block font-medium">
+                      📷 Subir foto o PDF del ticket
+                    </span>
+                    <span className="block text-xs text-stone-500">
+                      Lee el QR de ARCA y los importes
+                    </span>
+                  </button>
+                )}
+              </div>
+              {pestana === "compras" && ticketsEnCompras && (
+                <div className="mt-4">
+                  <Tickets {...panelTickets.props} sinCargaManual />
+                </div>
+              )}
+            </section>
+          )}
+
           <section
+            id="zonas-arca"
             className={`grid gap-4 ${esMono ? "lg:grid-cols-2" : "lg:grid-cols-3"}`}
           >
             {avisoImportacion && (

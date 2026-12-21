@@ -38,6 +38,8 @@ interface Props {
   ticketEjemplo?: () => Promise<File>;
   /** Unidades de negocio de la empresa (vacío si no tiene). */
   unidades?: ConfigUnidades;
+  /** Sin el botón de carga a mano (cuando la pantalla ya lo ofrece). */
+  sinCargaManual?: boolean;
 }
 
 const VACIO: TicketExtraido = {
@@ -111,6 +113,7 @@ export function Tickets({
   sinLector,
   ticketEjemplo,
   unidades = SIN_UNIDADES,
+  sinCargaManual,
 }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [borrador, setBorrador] = useState<TicketCargado | null>(null);
@@ -122,10 +125,23 @@ export function Tickets({
     [comprasArca],
   );
 
-  async function procesar(imagen: File) {
+  async function procesar(archivo: File) {
     setError(null);
-    const foto = URL.createObjectURL(imagen);
     setEstado("leyendo");
+    let imagen = archivo;
+    if (archivo.type === "application/pdf" || /\.pdf$/i.test(archivo.name)) {
+      try {
+        const { pdfAImagen } = await import("@/lib/pdf/imagen");
+        imagen = await pdfAImagen(archivo);
+      } catch (e) {
+        setError(
+          `No pude abrir el PDF (${e instanceof Error ? e.message : String(e)}).`,
+        );
+        setEstado("");
+        return;
+      }
+    }
+    const foto = URL.createObjectURL(imagen);
     // El QR de ARCA, si está, da los datos exactos; la lectura de la foto completa el detalle de
     // IVA. Si no hay lectura automática o falla, los datos del QR se cargan igual.
     const qr = await leerQrDeImagen(imagen).catch(() => null);
@@ -184,7 +200,27 @@ export function Tickets({
           >
             {estado === "leyendo"
               ? "Leyendo el ticket…"
-              : "📷 Sacar foto o elegir imagen"}
+              : "📷 Foto o PDF del ticket o factura"}
+          </button>
+          <button
+            type="button"
+            hidden={sinCargaManual}
+            disabled={estado === "leyendo"}
+            onClick={() =>
+              setBorrador({
+                id: nuevoId(),
+                foto: "",
+                datos: {
+                  ...VACIO,
+                  cuitReceptor: cuitCliente,
+                  fecha: new Date().toLocaleDateString("en-CA"),
+                },
+                porQr: false,
+              })
+            }
+            className="rounded-lg border border-marca px-4 py-3 font-medium text-marca hover:bg-marca-claro disabled:opacity-60"
+          >
+            ✍ Cargar a mano
           </button>
           {ticketEjemplo && (
             <button
@@ -199,8 +235,7 @@ export function Tickets({
           <input
             ref={input}
             type="file"
-            accept="image/jpeg,image/png,image/webp"
-            capture="environment"
+            accept="image/jpeg,image/png,image/webp,application/pdf,.pdf"
             className="hidden"
             onChange={(e) => {
               const archivo = e.target.files?.[0];
@@ -234,12 +269,18 @@ export function Tickets({
             )}
           </div>
           <div className="grid gap-5 p-4 md:grid-cols-[minmax(0,16rem)_1fr]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={borrador.foto}
-              alt="Foto del comprobante"
-              className="max-h-96 w-full rounded-lg border border-stone-200 object-contain"
-            />
+            {borrador.foto ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={borrador.foto}
+                alt="Foto del comprobante"
+                className="max-h-96 w-full rounded-lg border border-stone-200 object-contain"
+              />
+            ) : (
+              <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-stone-300 text-sm text-stone-500">
+                Carga a mano (sin foto)
+              </div>
+            )}
             <div className="min-w-0 space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-sm">
@@ -436,12 +477,18 @@ export function Tickets({
                   key={t.id}
                   className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={t.foto}
-                    alt=""
-                    className="h-12 w-12 shrink-0 rounded border border-stone-200 object-cover"
-                  />
+                  {t.foto ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={t.foto}
+                      alt=""
+                      className="h-12 w-12 shrink-0 rounded border border-stone-200 object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded border border-dashed border-stone-300 text-lg">
+                      ✍
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">
                       {c.contraparte || cuitConGuiones(c.cuitContraparte)}
