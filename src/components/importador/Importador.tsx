@@ -756,6 +756,24 @@ export function Importador({
     ]
       .sort()
       .reverse();
+    // Desde el último mes con datos hasta el mes actual también se listan, aunque estén vacíos,
+    // para poder abrirlos (cargar a mano, ver la liquidación del mes que todavía no se importó).
+    const actual = new Date().toLocaleDateString("en-CA").slice(0, 7);
+    if (lista.length && lista[0] < actual) {
+      let [a, m] = lista[0].split("-").map(Number);
+      const faltan: string[] = [];
+      while (faltan.length < 24) {
+        m += 1;
+        if (m > 12) {
+          m = 1;
+          a += 1;
+        }
+        const p = `${a}-${String(m).padStart(2, "0")}`;
+        if (p > actual) break;
+        faltan.push(p);
+      }
+      lista.unshift(...faltan.reverse());
+    }
     return { periodos: lista, principal: masComprobantes ?? lista[0] };
   }, [
     ventas,
