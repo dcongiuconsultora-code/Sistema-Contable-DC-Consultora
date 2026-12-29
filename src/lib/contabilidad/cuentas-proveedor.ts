@@ -70,6 +70,8 @@ export interface ProveedorCompras {
   facturas: number;
   neto: number;
   cuenta: string | null;
+  /** La cuenta no se asignó a mano: sale de los pagos de honorarios. */
+  automatica: boolean;
   sugerida: string | null;
 }
 
@@ -79,6 +81,7 @@ export function proveedoresDeCompras(
   asignadas: CuentasProveedor,
   movimientos: Movimiento[],
 ): ProveedorCompras[] {
+  const efectivas = cuentasEfectivas(asignadas, movimientos);
   const porCuit = new Map<string, ProveedorCompras>();
   for (const c of compras) {
     if (c.cuitContraparte.length !== 11) continue;
@@ -87,7 +90,9 @@ export function proveedoresDeCompras(
       nombre: c.contraparte,
       facturas: 0,
       neto: 0,
-      cuenta: asignadas[c.cuitContraparte] ?? null,
+      cuenta: efectivas[c.cuitContraparte] ?? null,
+      automatica:
+        !asignadas[c.cuitContraparte] && !!efectivas[c.cuitContraparte],
       sugerida: null,
     };
     p.facturas += 1;
@@ -99,4 +104,27 @@ export function proveedoresDeCompras(
   for (const p of porCuit.values())
     p.sugerida = sugerirCuenta(p.cuit, p.nombre, movimientos);
   return [...porCuit.values()].sort((a, b) => b.neto - a.neto);
+}
+
+export const CUENTA_HONORARIOS = "5.3.01.005";
+export const HONORARIOS_A_PAGAR = "2.1.07.006";
+
+/**
+ * La cuenta con que se registra cada proveedor: la asignada; si no tiene y se le pagaron
+ * honorarios, Honorarios profesionales (así su factura y su pago usan Honorarios a pagar).
+ */
+export function cuentasEfectivas(
+  asignadas: CuentasProveedor,
+  movimientos: Movimiento[],
+): CuentasProveedor {
+  const r: CuentasProveedor = {};
+  for (const m of movimientos)
+    if (m.tipo === "honorarios" && m.cuitContraparte.length === 11)
+      r[m.cuitContraparte] = CUENTA_HONORARIOS;
+  return { ...r, ...asignadas };
+}
+
+/** Contra qué deuda va la factura (y su pago): los honorarios, Honorarios a pagar. */
+export function deudaDe(cuentaGasto: string | undefined) {
+  return cuentaGasto === CUENTA_HONORARIOS ? HONORARIOS_A_PAGAR : null;
 }

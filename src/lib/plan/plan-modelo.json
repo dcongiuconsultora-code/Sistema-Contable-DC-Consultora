@@ -1416,6 +1416,14 @@
     "naturaleza": "Acreedora"
   },
   {
+    "codigo": "2.1.07.006",
+    "nombre": "Honorarios a pagar",
+    "imputable": true,
+    "tipo": "PASIVO",
+    "rubro": "Otras Deudas",
+    "naturaleza": "Acreedora"
+  },
+  {
     "codigo": "2.1.08",
     "nombre": "Previsiones",
     "imputable": false,

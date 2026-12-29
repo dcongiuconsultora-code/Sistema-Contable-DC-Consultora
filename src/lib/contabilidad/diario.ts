@@ -3,6 +3,7 @@ import type { FilaConciliacion } from "@/lib/bancos/conciliacion";
 import { generarAsiento, type LineaAsiento } from "@/lib/movimientos/asiento";
 import type { Movimiento } from "@/lib/movimientos/tipos";
 import { nombreCuenta } from "@/lib/plan/plan";
+import { cuentasEfectivas, deudaDe } from "./cuentas-proveedor";
 import {
   type ConfigUnidades,
   SIN_UNIDADES,
@@ -112,7 +113,12 @@ export function asientoCompra(
       linea(cuenta, neto, 0),
       linea(CUENTAS_DEFECTO.ivaCredito, c.iva, 0),
       linea(CUENTAS_DEFECTO.percepcionesCompras, c.otrosTributos, 0),
-      linea(CUENTAS_DEFECTO.proveedores, 0, c.total, c.contraparte),
+      linea(
+        deudaDe(cuenta) ?? CUENTAS_DEFECTO.proveedores,
+        0,
+        c.total,
+        c.contraparte,
+      ),
     ]),
   };
 }
@@ -158,13 +164,29 @@ export interface FuentesDiario {
 /** Libro diario con todo lo que entró al sistema, ordenado por fecha. */
 export function generarDiario(f: FuentesDiario): Asiento[] {
   const cfg = f.unidades ?? SIN_UNIDADES;
+  const cuentas = cuentasEfectivas(f.cuentasProveedor ?? {}, f.movimientos);
+  /** Los pagos a un proveedor de honorarios cancelan Honorarios a pagar, no Proveedores. */
+  const lineasPago = (m: Movimiento) => {
+    const lineas = generarAsiento(m);
+    const deuda =
+      m.tipo === "pago_proveedor" && !m.imputacion
+        ? deudaDe(cuentas[m.cuitContraparte])
+        : null;
+    return deuda
+      ? lineas.map((l) =>
+          l.cuenta === CUENTAS_DEFECTO.proveedores
+            ? { ...l, cuenta: deuda, nombre: nombreCuenta(deuda) }
+            : l,
+        )
+      : lineas;
+  };
   const asientos: Asiento[] = [
     ...f.ventas.map((c) => ({
       ...asientoVenta(c),
       unidad: unidadDeVenta(c, cfg),
     })),
     ...f.compras.map((c) => ({
-      ...asientoCompra(c, f.cuentasProveedor?.[c.cuitContraparte]),
+      ...asientoCompra(c, cuentas[c.cuitContraparte]),
       unidad: unidadDeCompra(c, cfg),
       reparto: repartoDeCompra(c, cfg),
     })),
@@ -175,7 +197,7 @@ export function generarDiario(f: FuentesDiario): Asiento[] {
         origen:
           m.origen === "banco" ? ("Banco" as const) : ("Cliente" as const),
         descripcion: m.contraparte || m.nota || m.tipo,
-        lineas: generarAsiento(m),
+        lineas: lineasPago(m),
         unidad: unidadDeMovimiento(m, cfg),
         reparto: repartoDeMovimiento(m, cfg),
       })),

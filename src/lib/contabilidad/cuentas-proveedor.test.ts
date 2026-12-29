@@ -49,14 +49,61 @@ describe("cuenta de gasto de cada proveedor", () => {
     ]);
   });
 
-  it("la factura va contra la cuenta del proveedor", () => {
+  it("la factura de honorarios va contra Honorarios a pagar y su pago la cancela", async () => {
     const a = asientoCompra(
       compra("27000000001", "PROFESIONAL DEMO", 300),
       "5.3.01.005",
     );
     expect(a.lineas.map((l) => [l.cuenta, l.debe, l.haber])).toEqual([
       ["5.3.01.005", 300, 0],
-      ["2.1.01.001", 0, 300],
+      ["2.1.07.006", 0, 300],
     ]);
+    const luz = asientoCompra(
+      compra("30000000002", "EDESA S.A.", 50),
+      "5.3.01.009",
+    );
+    expect(luz.lineas.at(-1)?.cuenta).toBe("2.1.01.001");
+
+    // Sin asignar la cuenta, alcanza con que se le hayan pagado honorarios.
+    const { generarDiario } = await import("./diario");
+    const pagos = [
+      {
+        id: "1",
+        tipo: "honorarios",
+        fecha: "2026-10-10",
+        importe: 300,
+        medio: "banco_cc",
+        contraparte: "PROFESIONAL DEMO",
+        cuitContraparte: "27000000001",
+        conFactura: true,
+        nota: "",
+        estado: "aprobado",
+      },
+      {
+        id: "2",
+        tipo: "pago_proveedor",
+        fecha: "2026-11-10",
+        importe: 300,
+        medio: "banco_cc",
+        contraparte: "PROFESIONAL DEMO",
+        cuitContraparte: "27000000001",
+        nota: "",
+        estado: "aprobado",
+      },
+    ] as never;
+    const d = generarDiario({
+      ventas: [],
+      compras: [compra("27000000001", "PROFESIONAL DEMO", 300)],
+      movimientos: pagos,
+      banco: [],
+    });
+    const saldo = (cuenta: string) =>
+      d
+        .flatMap((x) => x.lineas)
+        .filter((l) => l.cuenta === cuenta)
+        .reduce((t, l) => t + l.debe - l.haber, 0);
+    expect(saldo("5.3.01.005")).toBe(300);
+    expect(saldo("2.1.07.006")).toBe(300); // dos pagos contra una factura: queda 300 a favor
+    expect(saldo("2.1.01.001")).toBe(0);
   });
 });

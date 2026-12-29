@@ -458,6 +458,7 @@ function causaDelFlujo(cuentas: string[], neto: number): FilaFlujo {
     hay(
       [
         "2.1.01",
+        "2.1.07.006",
         "2.2.01",
         "5.1",
         "5.2",

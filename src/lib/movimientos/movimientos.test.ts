@@ -62,8 +62,8 @@ describe("Asientos de los movimientos del cliente", () => {
     );
   });
 
-  it("honorarios y gastos: con factura van a Proveedores, sin factura al gasto", () => {
-    expect(resumen(mov({ tipo: "honorarios" }))[0][0]).toBe("2.1.01.001");
+  it("honorarios con factura cancelan Honorarios a pagar y gastos con factura Proveedores; sin factura al gasto", () => {
+    expect(resumen(mov({ tipo: "honorarios" }))[0][0]).toBe("2.1.07.006");
     expect(resumen(mov({ tipo: "honorarios", conFactura: false }))[0][0]).toBe(
       "5.3.01.005",
     );

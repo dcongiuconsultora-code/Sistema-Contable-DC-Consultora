@@ -73,9 +73,10 @@ export function CuentasProveedores({
           <p className="mt-1 max-w-3xl text-sm text-stone-600">
             Las facturas de cada proveedor se registran contra su cuenta:
             honorarios, luz, alquiler, combustible… Los que no tienen cuenta van
-            a <strong>Compras de mercaderías</strong>. Así los egresos aparecen
-            en su rubro en las sumas y saldos, los mayores y el estado de
-            resultados.
+            a <strong>Compras de mercaderías</strong>. Los honorarios van contra{" "}
+            <strong>Honorarios a pagar</strong> (no Proveedores), y el pago la
+            cancela. Así los egresos aparecen en su rubro en las sumas y saldos,
+            los mayores y el estado de resultados.
           </p>
         </div>
         {puedeEditar && pendientes.length > 0 && (
@@ -89,7 +90,9 @@ export function CuentasProveedores({
             }
             className="rounded-md bg-marca px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
           >
-            Usar las {pendientes.length} sugerencias
+            {pendientes.length === 1
+              ? "Usar la sugerencia"
+              : `Usar las ${pendientes.length} sugerencias`}
           </button>
         )}
       </div>
@@ -171,6 +174,12 @@ export function CuentasProveedores({
                         ? `${p.cuenta} ${nombreCuenta(p.cuenta)}`
                         : "Compras de mercaderías"}
                     </span>
+                  )}
+                  {p.automatica && (
+                    <div className="mt-1 text-xs text-emerald-800">
+                      Automática: se le pagaron honorarios (factura y pago van
+                      contra Honorarios a pagar).
+                    </div>
                   )}
                   {!p.cuenta && p.sugerida && (
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-sky-800">

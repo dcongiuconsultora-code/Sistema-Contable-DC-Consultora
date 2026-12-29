@@ -35,7 +35,8 @@ export function cuentaDelMovimiento(m: Movimiento): string {
     case "pago_proveedor":
       return "2.1.01.001"; // Proveedores: la factura entra por Mis Comprobantes recibidos
     case "honorarios":
-      return m.conFactura === false ? "5.3.01.005" : "2.1.01.001";
+      // Con factura, el gasto lo registra la factura y el pago cancela Honorarios a pagar.
+      return m.conFactura === false ? "5.3.01.005" : "2.1.07.006";
     case "gasto":
       return m.conFactura ? "2.1.01.001" : (m.cuenta ?? "5.3.01.027");
     case "sueldo":
