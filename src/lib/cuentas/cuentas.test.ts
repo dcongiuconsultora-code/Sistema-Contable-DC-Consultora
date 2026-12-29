@@ -285,6 +285,18 @@ describe("Conciliación del resumen bancario", () => {
         banco("2026-10-22", 1, "TEF DATANET PR DISTRI ORAN SRL 30712345678"),
       ),
     ).toEqual({ cuit: "30712345678", nombre: "DISTRI ORAN SRL" });
+    // En las transferencias de Macro el CUIT es el de la empresa que ordena: no es el proveedor.
+    expect(
+      sugerenciaDesdeBanco(
+        banco("2026-10-22", -1, "TRF MO CCDO DIST T - 30719115566"),
+      ),
+    ).toEqual({ cuit: "", nombre: "" });
+    expect(
+      sugerenciaDesdeBanco(
+        banco("2026-10-22", -1, "TRANSF PROPIA 30719115566"),
+        "30719115566",
+      ).cuit,
+    ).toBe("");
   });
 });
 

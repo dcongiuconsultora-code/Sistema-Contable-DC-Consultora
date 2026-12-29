@@ -11,7 +11,22 @@ import {
 } from "@/lib/cuentas/exportar";
 import { descargar } from "@/lib/informes/informe";
 
+/** Pago (o cobro) del banco que quedó sin la contraparte real. */
+export interface PagoSinIdentificar {
+  id: string;
+  fecha: string;
+  importe: number;
+  tipo: string;
+  descripcion: string;
+}
+
 interface Props {
+  /** Pagos del banco registrados sin el proveedor real (el banco no dice a quién se pagó). */
+  sinIdentificar?: PagoSinIdentificar[];
+  onIdentificar?: (
+    id: string,
+    a: { nombre: string; cuit: string } | "propia",
+  ) => Promise<void> | void;
   clientes: CuentaCorriente[];
   proveedores: CuentaCorriente[];
   fechaCorte: string;
@@ -331,6 +346,96 @@ function Detalle({
   );
 }
 
+function SinIdentificar({
+  lista,
+  proveedores,
+  onIdentificar,
+}: {
+  lista: PagoSinIdentificar[];
+  proveedores: CuentaCorriente[];
+  onIdentificar: NonNullable<Props["onIdentificar"]>;
+}) {
+  const [elegido, setElegido] = useState<Record<string, string>>({});
+  const opciones = [...proveedores]
+    .filter((p) => p.cuit)
+    .sort((a, b) => b.saldo - a.saldo);
+  const buscar = (texto: string) =>
+    opciones.find(
+      (p) =>
+        `${p.nombre} (${cuitConGuiones(p.cuit)})` === texto ||
+        p.cuit === texto.replace(/\D/g, ""),
+    );
+  return (
+    <section className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 shadow-sm">
+      <h3 className="font-semibold text-amber-950">
+        Pagos del banco sin proveedor ({lista.length})
+      </h3>
+      <p className="mt-1 text-sm text-amber-900">
+        El banco no dice a quién se le transfirió, y se registraron con un
+        nombre que no es de ningún proveedor: por eso no descuentan deuda. Elegí
+        a qué proveedor corresponde cada uno.
+      </p>
+      <datalist id="proveedores-deuda">
+        {opciones.map((p) => (
+          <option
+            key={p.cuit}
+            value={`${p.nombre} (${cuitConGuiones(p.cuit)})`}
+          >
+            debe {pesos(p.saldo)}
+          </option>
+        ))}
+      </datalist>
+      <ul className="mt-2 divide-y divide-amber-100 text-sm">
+        {lista.map((m) => {
+          const p = buscar(elegido[m.id] ?? "");
+          return (
+            <li key={m.id} className="flex flex-wrap items-center gap-2 py-2">
+              <span className="w-24 tabular-nums text-stone-600">
+                {fechaCorta(m.fecha)}
+              </span>
+              <span className="w-32 text-right font-medium tabular-nums">
+                {pesos(m.importe)}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-xs text-stone-500">
+                {m.tipo === "cobro" ? "Cobro · " : ""}
+                {m.descripcion}
+              </span>
+              <input
+                aria-label={`Proveedor del pago del ${fechaCorta(m.fecha)}`}
+                list="proveedores-deuda"
+                value={elegido[m.id] ?? ""}
+                onChange={(e) =>
+                  setElegido({ ...elegido, [m.id]: e.target.value })
+                }
+                placeholder="Proveedor…"
+                className="w-64 rounded-md border border-stone-300 px-2 py-1 text-sm"
+              />
+              <button
+                type="button"
+                disabled={!p}
+                onClick={() =>
+                  p && onIdentificar(m.id, { nombre: p.nombre, cuit: p.cuit })
+                }
+                className="rounded-md bg-marca px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40"
+              >
+                Asignar
+              </button>
+              <button
+                type="button"
+                onClick={() => onIdentificar(m.id, "propia")}
+                className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs"
+                title="Transferencia entre cuentas de la misma empresa"
+              >
+                Es entre cuentas propias
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function CuentasCorrientes({
   clientes,
   proveedores,
@@ -338,6 +443,8 @@ export function CuentasCorrientes({
   onRegistrar,
   empresa = "la empresa",
   contacto,
+  sinIdentificar = [],
+  onIdentificar,
 }: Props) {
   const [lado, setLado] = useState<Lado>("cliente");
   const [abierta, setAbierta] = useState<string | null>(null);
@@ -429,6 +536,14 @@ export function CuentasCorrientes({
           </div>
         ))}
       </section>
+
+      {lado === "proveedor" && sinIdentificar.length > 0 && onIdentificar && (
+        <SinIdentificar
+          lista={sinIdentificar}
+          proveedores={proveedores}
+          onIdentificar={onIdentificar}
+        />
+      )}
 
       {detalle && (
         <Detalle

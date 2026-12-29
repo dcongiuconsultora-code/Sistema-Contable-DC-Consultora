@@ -1699,6 +1699,49 @@ export function Importador({
             clientes={ctasClientes}
             proveedores={ctasProveedores}
             fechaCorte={fechaCorte}
+            sinIdentificar={
+              esEstudio
+                ? movimientos
+                    .filter(
+                      (m) =>
+                        m.estado !== "observado" &&
+                        !m.imputacion &&
+                        ["pago_proveedor", "gasto", "cobro"].includes(m.tipo) &&
+                        (/\bCCDO\b|MACRONLINE|TRANSF MINORISTA|^N\/D\b/i.test(
+                          m.contraparte,
+                        ) ||
+                          (!!cuitCliente && m.cuitContraparte === cuitCliente)),
+                    )
+                    .map((m) => ({
+                      id: m.id,
+                      fecha: m.fecha,
+                      importe: m.importe,
+                      tipo: m.tipo,
+                      descripcion: m.nota || m.contraparte,
+                    }))
+                : []
+            }
+            onIdentificar={(id, a) =>
+              actualizarMovimientos(
+                movimientos.map((m) =>
+                  m.id !== id
+                    ? m
+                    : a === "propia"
+                      ? {
+                          ...m,
+                          contraparte: "Transferencia entre cuentas propias",
+                          cuitContraparte: "",
+                          imputacion: "1.1.01.006",
+                        }
+                      : {
+                          ...m,
+                          tipo: m.tipo === "cobro" ? m.tipo : "pago_proveedor",
+                          contraparte: a.nombre,
+                          cuitContraparte: a.cuit,
+                        },
+                ),
+              )
+            }
             empresa={conexion?.empresa.razon_social}
             contacto={
               conexion && esEstudio

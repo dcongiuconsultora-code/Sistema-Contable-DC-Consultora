@@ -135,7 +135,7 @@ export function conciliarResumen(
     cuenta: string,
     automatica = false,
   ): Movimiento | undefined => {
-    const { cuit, nombre } = sugerenciaDesdeBanco(m);
+    const { cuit, nombre } = sugerenciaDesdeBanco(m, resumen.cuit);
     const base = {
       id: crypto.randomUUID(),
       origen: "banco" as const,
@@ -263,14 +263,24 @@ export function nombreTarjeta(descripcion: string) {
 }
 
 /** Datos para registrar un movimiento del banco que nadie cargó: CUIT y nombre que trae la descripción. */
-export function sugerenciaDesdeBanco(m: MovimientoBancario): {
+export function sugerenciaDesdeBanco(
+  m: MovimientoBancario,
+  /** CUIT de la propia empresa: el banco lo pone como ordenante y no es la contraparte. */
+  propio = "",
+): {
   cuit: string;
   nombre: string;
 } {
-  const cuit =
+  // En "TRF MO CCDO DIST T - <CUIT>" (Macro) el CUIT es el de quien ordena, o sea el propio.
+  const ordenante = /\bCCDO\s+(DIST|MISMO)\b/i.test(m.descripcion);
+  const encontrado =
     m.descripcion.match(/\b((?:20|23|24|27|30|33|34)\d{9})\b/)?.[1] ?? "";
+  const cuit = ordenante || encontrado === propio ? "" : encontrado;
   const nombre = m.descripcion
     .replace(/^(ING\s+)?(TRANSF|TRF|TEF DATANET PR|CREDIN)[:\s]*/i, "")
+    .replace(/^(MO\s+)?CCDO\s+(DIST|MISMO)\s+T\b\s*-?\s*/i, "")
+    .replace(/^N\/D\s+TRANSF\.?\s+MACRONLINE\s+E-?SET.*$/i, "")
+    .replace(/^N\/D\s+DB\s+TRANSF\s+MINORISTA.*$/i, "")
     .replace(/\b\d{5,}\b.*$/, "")
     .replace(/-$/, "")
     .replace(/\s+VAR\b.*$/i, "")
