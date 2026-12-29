@@ -4,7 +4,8 @@ import {
   type Comparativo,
   resultadosAnteriores,
 } from "@/lib/contabilidad/comparativo";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { OrdenTrabajo } from "@/lib/ordenes/ordenes";
 import { leerXlsx } from "@/lib/arca/leer-archivo";
 import type { Asiento } from "@/lib/contabilidad/diario";
 import {
@@ -379,6 +380,82 @@ function BotonPdfBalance({
   );
 }
 
+/** Producción en proceso al cierre según las órdenes de trabajo sin terminar y su avance. */
+function ProduccionEnProceso({
+  ordenes,
+  avances,
+  onAvance,
+  onUsar,
+}: {
+  ordenes: OrdenTrabajo[];
+  avances: Record<string, number>;
+  onAvance: (id: string, avance: number) => void;
+  onUsar: (total: number) => void;
+}) {
+  const avanceDe = (o: OrdenTrabajo) => avances[o.id ?? ""] ?? 50;
+  const valor = (o: OrdenTrabajo) =>
+    Math.round(((o.materiales * avanceDe(o)) / 100) * 100) / 100;
+  const total =
+    Math.round(ordenes.reduce((t, o) => t + valor(o), 0) * 100) / 100;
+  if (!ordenes.length) return null;
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-sm">
+      <div className="font-medium text-amber-950">
+        Productos en proceso según las órdenes de trabajo
+      </div>
+      <p className="mt-0.5 text-xs text-amber-900">
+        Materiales de cada orden sin terminar por su avance al cierre. Sumá a
+        mano la mano de obra y los gastos de fabricación aplicados, si
+        corresponde.
+      </p>
+      <ul className="mt-2 divide-y divide-amber-100">
+        {ordenes.map((o) => (
+          <li key={o.id} className="flex flex-wrap items-center gap-2 py-1.5">
+            <span className="min-w-0 flex-1 truncate">
+              {o.numero} · {o.cliente || "—"}
+              {o.detalle ? ` · ${o.detalle}` : ""}
+              <span className="block text-xs text-stone-500">
+                {o.estado} · materiales {pesos(o.materiales)}
+              </span>
+            </span>
+            <label className="flex items-center gap-1 text-xs">
+              Avance
+              <input
+                aria-label={`Avance de ${o.numero}`}
+                inputMode="numeric"
+                value={avanceDe(o)}
+                onChange={(e) =>
+                  onAvance(
+                    o.id ?? "",
+                    Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                  )
+                }
+                className="w-14 rounded-md border border-stone-300 px-1.5 py-0.5 text-right"
+              />
+              %
+            </label>
+            <span className="w-28 text-right tabular-nums">
+              {pesos(valor(o))}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <span>
+          Total: <strong className="tabular-nums">$ {pesos(total)}</strong>
+        </span>
+        <button
+          type="button"
+          onClick={() => onUsar(total)}
+          className="rounded-md bg-marca px-3 py-1.5 text-xs font-medium text-white"
+        >
+          Usar en Productos en proceso
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function Balance({
   repo,
   empresa,
@@ -412,6 +489,20 @@ export function Balance({
   const [homogenea, setHomogenea] = useState(true);
   const [indices, setIndices] = useState<Indices>(INDICES_FACPCE);
   const [datos, setDatos] = useState<DatosCierre>({});
+  /** El estudio ya cambió algo en pantalla (para no pisarlo con lo que llega guardado). */
+  const tocado = useRef(false);
+  useEffect(() => {
+    tocado.current = false;
+  }, [cierre]);
+  /** Órdenes de trabajo sin terminar (fábricas): se valúan como producción en proceso. */
+  const [enCurso, setEnCurso] = useState<OrdenTrabajo[]>([]);
+  useEffect(() => {
+    if (!repo) return;
+    repo
+      .ordenesTrabajo(empresa.id)
+      .then((l) => setEnCurso(l.filter((o) => o.estado !== "Terminado")))
+      .catch(() => setEnCurso([]));
+  }, [repo, empresa.id]);
   /** Estados del ejercicio anterior, del balance importado (columna comparativo). */
   const [comparativo, setComparativo] = useState<Comparativo | null>(null);
   useEffect(() => {
@@ -445,7 +536,8 @@ export function Balance({
         ...((await repo.ultimoCierre(empresa.id)) ?? {}),
         existenciaFinal: undefined,
       };
-      if (!vigente) return;
+      // Si mientras se leía ya se escribió algo en pantalla, no se pisa.
+      if (!vigente || tocado.current) return;
       setDatos(base);
       setInventario(
         Object.fromEntries(
@@ -471,7 +563,8 @@ export function Balance({
       const n = numero(t);
       if (n !== null) ef[c] = n;
     }
-    return Object.keys(ef).length ? ef : (delConteo ?? {});
+    // Lo que se escribe a mano reemplaza al conteo solo en esa cuenta.
+    return { ...(delConteo ?? {}), ...ef };
   }, [inventario, delConteo]);
 
   const valido = Boolean(iniciales.fecha && cierre && cierre > iniciales.fecha);
@@ -711,6 +804,31 @@ export function Balance({
                 Inventarios. Si escribís un valor acá, se usa el tuyo.
               </p>
             )}
+            {enCurso.length > 0 && (
+              <ProduccionEnProceso
+                ordenes={enCurso.filter((o) => !cierre || o.fecha <= cierre)}
+                avances={datos.avancesOT ?? {}}
+                onAvance={(id, v) => {
+                  setDatos({
+                    ...datos,
+                    avancesOT: { ...(datos.avancesOT ?? {}), [id]: v },
+                  });
+                  tocado.current = true;
+                  setSucio(true);
+                }}
+                onUsar={(total) => {
+                  setInventario({
+                    ...inventario,
+                    "1.1.05.003": total.toLocaleString("es-AR", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    }),
+                  });
+                  tocado.current = true;
+                  setSucio(true);
+                }}
+              />
+            )}
             {BIENES_DE_CAMBIO.map((c) => (
               <label key={c} className="flex items-center gap-2 text-sm">
                 <span className="min-w-0 flex-1 truncate text-stone-600">
@@ -722,6 +840,7 @@ export function Balance({
                   value={inventario[c] ?? ""}
                   onChange={(e) => {
                     setInventario({ ...inventario, [c]: e.target.value });
+                    tocado.current = true;
                     setSucio(true);
                   }}
                   placeholder={
@@ -751,6 +870,7 @@ export function Balance({
                   value={datos[campo] ?? ""}
                   onChange={(e) => {
                     setDatos({ ...datos, [campo]: e.target.value });
+                    tocado.current = true;
                     setSucio(true);
                   }}
                   className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-1.5"
@@ -780,6 +900,7 @@ export function Balance({
           correcciones={datos.axi ?? {}}
           onCorrecciones={(axi) => {
             setDatos({ ...datos, axi });
+            tocado.current = true;
             setSucio(true);
           }}
           empresa={empresa.razon_social}

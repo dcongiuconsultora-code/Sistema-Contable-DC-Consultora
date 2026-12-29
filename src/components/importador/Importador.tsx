@@ -1860,6 +1860,52 @@ export function Importador({
           <Inventarios
             inventarios={inventarios}
             unidades={unidades}
+            datosModelo={
+              conexion && unidadesConOrdenes.length
+                ? async () => {
+                    const fabrica = new Set(
+                      unidadesConOrdenes.map((u) => u.id),
+                    );
+                    const ordenes = await conexion.repo.ordenesTrabajo(
+                      conexion.empresa.id,
+                    );
+                    const desde = new Date(
+                      Date.now() - 120 * 86400000,
+                    ).toLocaleDateString("en-CA");
+                    return {
+                      enProceso: ordenes
+                        .filter((o) => o.estado !== "Terminado")
+                        .map((o) => ({
+                          producto: [
+                            `Pedido ${o.numero}`,
+                            o.ot && `OT ${o.ot}`,
+                            o.cliente,
+                            o.detalle,
+                          ]
+                            .filter(Boolean)
+                            .join(" · "),
+                          materiales: o.materiales,
+                        })),
+                      ultimasCompras: (compras?.comprobantes ?? [])
+                        .filter(
+                          (c) =>
+                            c.fecha >= desde &&
+                            fabrica.has(unidadDeCompra(c, unidades) ?? ""),
+                        )
+                        .sort((a, b) => b.fecha.localeCompare(a.fecha))
+                        .map((c) => ({
+                          fecha: c.fecha,
+                          proveedor: c.contraparte,
+                          comprobante: `${c.tipoNombre} ${String(c.puntoVenta).padStart(5, "0")}-${String(c.numeroDesde).padStart(8, "0")}`,
+                          neto:
+                            Math.round(
+                              (c.total - c.iva - c.otrosTributos) * 100,
+                            ) / 100,
+                        })),
+                    };
+                  }
+                : undefined
+            }
             onGuardar={async (inv) => {
               const id = conexion
                 ? await conexion.repo.guardarInventario(
@@ -2238,6 +2284,15 @@ export function Importador({
                       ]}
                       movimientos={movimientos}
                       asignadas={cuentasProv}
+                      materiaPrima={
+                        new Set(
+                          Object.entries(unidades.proveedores)
+                            .filter(([, u]) =>
+                              unidadesConOrdenes.some((x) => x.id === u),
+                            )
+                            .map(([cuit]) => cuit),
+                        )
+                      }
                       puedeEditar={esEstudio}
                       onGuardar={async (cambios) => {
                         await conexion.repo.guardarCuentasProveedor(

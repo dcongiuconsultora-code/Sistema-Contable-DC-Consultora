@@ -123,3 +123,21 @@ describe("cuenta de gasto de cada proveedor", () => {
     expect(a.lineas[0]).toMatchObject({ cuenta: "5.3.01.018", debe: 50811.59 });
   });
 });
+
+describe("materia prima de la unidad que fabrica", () => {
+  it("a los proveedores de la fábrica se les sugiere Compras de materias primas", () => {
+    const l = proveedoresDeCompras(
+      [
+        compra("30600000006", "CORRALON DEMO SRL", 900),
+        compra("30500000005", "EDESA DEMO SA", 50),
+      ],
+      {},
+      [],
+      new Set(["30600000006", "30500000005"]),
+    );
+    expect(Object.fromEntries(l.map((p) => [p.cuit, p.sugerida]))).toEqual({
+      "30600000006": "5.1.01.005",
+      "30500000005": "5.3.01.009",
+    });
+  });
+});

@@ -28,12 +28,15 @@ export function CuentasProveedores({
   asignadas,
   puedeEditar,
   onGuardar,
+  materiaPrima,
 }: {
   compras: Comprobante[];
   movimientos: Movimiento[];
   asignadas: CuentasProveedor;
   puedeEditar: boolean;
   onGuardar: (cambios: Record<string, string | null>) => Promise<void>;
+  /** CUIT de los proveedores de la unidad que fabrica (se les sugiere materia prima). */
+  materiaPrima?: Set<string>;
 }) {
   const [filtro, setFiltro] = useState<"todos" | "sugeridos" | "sin">("todos");
   const [buscar, setBuscar] = useState("");
@@ -41,8 +44,8 @@ export function CuentasProveedores({
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const lista = useMemo(
-    () => proveedoresDeCompras(compras, asignadas, movimientos),
-    [compras, asignadas, movimientos],
+    () => proveedoresDeCompras(compras, asignadas, movimientos, materiaPrima),
+    [compras, asignadas, movimientos, materiaPrima],
   );
   const pendientes = lista.filter((p) => !p.cuenta && p.sugerida);
   const visibles = lista.filter((p) => {

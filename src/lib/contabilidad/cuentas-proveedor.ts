@@ -80,6 +80,8 @@ export function proveedoresDeCompras(
   compras: Comprobante[],
   asignadas: CuentasProveedor,
   movimientos: Movimiento[],
+  /** Proveedores de la unidad que fabrica: si no hay otra sugerencia, materia prima. */
+  materiaPrima: Set<string> = new Set(),
 ): ProveedorCompras[] {
   const efectivas = cuentasEfectivas(asignadas, movimientos);
   const porCuit = new Map<string, ProveedorCompras>();
@@ -102,11 +104,14 @@ export function proveedoresDeCompras(
     porCuit.set(c.cuitContraparte, p);
   }
   for (const p of porCuit.values())
-    p.sugerida = sugerirCuenta(p.cuit, p.nombre, movimientos);
+    p.sugerida =
+      sugerirCuenta(p.cuit, p.nombre, movimientos) ??
+      (materiaPrima.has(p.cuit) ? COMPRAS_MATERIA_PRIMA : null);
   return [...porCuit.values()].sort((a, b) => b.neto - a.neto);
 }
 
 export const CUENTA_HONORARIOS = "5.3.01.005";
+export const COMPRAS_MATERIA_PRIMA = "5.1.01.005";
 export const HONORARIOS_A_PAGAR = "2.1.07.006";
 
 /**

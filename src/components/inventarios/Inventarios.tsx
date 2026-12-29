@@ -6,6 +6,7 @@ import { fechaCorta, pesos } from "@/lib/formato";
 import {
   type Inventario,
   inventarioDesdeFilas,
+  type DatosModeloInventario,
   modeloExcelInventario,
   type LineaInventario,
   RUBROS_STOCK,
@@ -49,8 +50,10 @@ const aForm = (l: LineaInventario): LineaForm => ({
   costo: String(l.costo).replace(".", ","),
 });
 
-async function descargarModelo() {
-  const archivo = await modeloExcelInventario();
+async function descargarModelo(datos?: () => Promise<DatosModeloInventario>) {
+  const archivo = await modeloExcelInventario(
+    datos ? await datos().catch(() => ({})) : {},
+  );
   const url = URL.createObjectURL(new Blob([archivo]));
   const a = document.createElement("a");
   a.href = url;
@@ -207,7 +210,7 @@ function Editor({
         Usá el{" "}
         <button
           type="button"
-          onClick={descargarModelo}
+          onClick={() => descargarModelo()}
           className="font-medium text-marca underline"
         >
           modelo de Excel
@@ -348,11 +351,14 @@ export function Inventarios({
   unidades,
   onGuardar,
   onBorrar,
+  datosModelo,
 }: {
   inventarios: Inventario[];
   unidades: ConfigUnidades;
   onGuardar: (i: Inventario) => Promise<void>;
   onBorrar: (id: string) => Promise<void>;
+  /** Para que el modelo de Excel venga con las órdenes en proceso y las últimas compras. */
+  datosModelo?: () => Promise<DatosModeloInventario>;
 }) {
   const [editando, setEditando] = useState<Inventario | "nuevo" | null>(null);
   const [rubro, setRubro] = useState<string>(RUBROS_STOCK[0].cuenta);
@@ -388,7 +394,7 @@ export function Inventarios({
             </select>
             <button
               type="button"
-              onClick={descargarModelo}
+              onClick={() => descargarModelo(datosModelo)}
               className="rounded-md border border-stone-300 bg-white px-3 py-2 text-sm hover:bg-stone-50"
             >
               Descargar modelo de Excel

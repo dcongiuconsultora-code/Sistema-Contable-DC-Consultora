@@ -169,7 +169,22 @@ export const RUBROS_MODELO = [
 ];
 
 /** Modelo de Excel para cargar el inventario: misma planilla para todos los clientes. */
-export async function modeloExcelInventario(): Promise<ArrayBuffer> {
+/** Datos de la empresa para que el modelo de inventario venga armado. */
+export interface DatosModeloInventario {
+  /** Órdenes de trabajo sin terminar: van como producción en proceso. */
+  enProceso?: { producto: string; materiales: number }[];
+  /** Últimas compras de materias primas, para tomar el precio de reposición. */
+  ultimasCompras?: {
+    fecha: string;
+    proveedor: string;
+    comprobante: string;
+    neto: number;
+  }[];
+}
+
+export async function modeloExcelInventario(
+  datos: DatosModeloInventario = {},
+): Promise<ArrayBuffer> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Inventario");
@@ -206,9 +221,20 @@ export async function modeloExcelInventario(): Promise<ArrayBuffer> {
       2400,
     ],
   ];
+  // Con órdenes de trabajo, la producción en proceso viene cargada: cantidad = avance (1 = 100 %).
+  const propios: [string, string, number, string, number][] = (
+    datos.enProceso ?? []
+  ).map((o) => [
+    "En proceso",
+    o.producto,
+    1,
+    "avance (1 = 100 %)",
+    o.materiales,
+  ]);
+  const filas = propios.length ? propios : ejemplos;
   for (let i = 0; i < 300; i++) {
     const fila = i + 2;
-    const e = ejemplos[i];
+    const e = filas[i];
     if (e) ws.getRow(fila).values = [...e];
     ws.getCell(`F${fila}`).value = {
       formula: `IF(C${fila}="","",C${fila}*E${fila})`,
@@ -222,6 +248,26 @@ export async function modeloExcelInventario(): Promise<ArrayBuffer> {
   for (const c of ["C", "E", "F"]) ws.getColumn(c).numFmt = "#,##0.00";
   ws.views = [{ state: "frozen", ySplit: 1 }];
 
+  if (datos.ultimasCompras?.length) {
+    const compras = wb.addWorksheet("Últimas compras (precios)");
+    compras.columns = [
+      { header: "Fecha", key: "fecha", width: 12 },
+      { header: "Proveedor", key: "proveedor", width: 40 },
+      { header: "Comprobante", key: "comprobante", width: 24 },
+      { header: "Neto", key: "neto", width: 16 },
+    ];
+    compras.getRow(1).font = { bold: true };
+    for (const c of datos.ultimasCompras)
+      compras.addRow([
+        new Date(`${c.fecha}T12:00:00Z`),
+        c.proveedor,
+        c.comprobante,
+        c.neto,
+      ]);
+    compras.getColumn(1).numFmt = "dd/mm/yyyy";
+    compras.getColumn(4).numFmt = "#,##0.00";
+  }
+
   const ayuda = wb.addWorksheet("Cómo completarlo");
   ayuda.getColumn(1).width = 110;
   [
@@ -233,6 +279,11 @@ export async function modeloExcelInventario(): Promise<ArrayBuffer> {
     "3. Cantidad: lo que hay contado el día del inventario (se pueden usar decimales).",
     "4. Costo unitario: lo que costó cada unidad (la última compra, sin IVA si son responsables inscriptos).",
     "5. Guardalo y subilo en el sistema: Inventarios → Nuevo inventario → Importar de Excel.",
+    "",
+    "Producción en proceso (fábrica): si hay órdenes de trabajo sin terminar, vienen cargadas con sus",
+    "materiales como costo unitario. En Cantidad poné el avance de cada una: 1 = terminada al 100 %,",
+    "0,5 = a mitad de camino. Sumá en otra fila la mano de obra y los gastos de fabricación aplicados.",
+    "Para valuar la materia prima al costo de reposición, mirá la hoja «Últimas compras (precios)».",
     "",
     "Si tu sistema de caja exporta el stock a Excel, también sirve: el sistema busca solo las columnas",
     "Producto (o Descripción / Artículo), Cantidad (o Stock) y Costo (o Precio de costo).",
