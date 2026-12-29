@@ -78,8 +78,18 @@ function descripcionComprobante(c: Comprobante) {
 }
 
 /** Venta (comprobante emitido): Deudores contra Ventas, IVA débito fiscal y otros tributos. */
+/**
+ * El importe que va a la cuenta de venta o de gasto: el total menos el IVA y los otros tributos.
+ * Así el asiento siempre cierra, aunque ARCA no informe algún concepto en sus columnas (por
+ * ejemplo, los impuestos a los combustibles de un tique de estación de servicio) o haya centavos
+ * de redondeo entre el neto, el IVA y el total.
+ */
+function netoDelComprobante(c: Comprobante) {
+  return redondear(c.total - c.iva - c.otrosTributos);
+}
+
 export function asientoVenta(c: Comprobante): Asiento {
-  const neto = c.netoGravado + c.noGravado + c.exento;
+  const neto = netoDelComprobante(c);
   return {
     fecha: c.fecha,
     origen: "ARCA",
@@ -104,7 +114,7 @@ export function asientoCompra(
   /** Cuenta de gasto del proveedor (si no tiene, Compras de mercaderías). */
   cuenta: string = CUENTAS_DEFECTO.compras,
 ): Asiento {
-  const neto = c.netoGravado + c.noGravado + c.exento;
+  const neto = netoDelComprobante(c);
   return {
     fecha: c.fecha,
     origen: "ARCA",

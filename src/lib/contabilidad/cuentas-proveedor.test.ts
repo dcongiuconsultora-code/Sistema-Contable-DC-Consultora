@@ -106,4 +106,20 @@ describe("cuenta de gasto de cada proveedor", () => {
     expect(saldo("2.1.07.006")).toBe(300); // dos pagos contra una factura: queda 300 a favor
     expect(saldo("2.1.01.001")).toBe(0);
   });
+
+  it("el tique de combustible cierra aunque ARCA no informe los impuestos al combustible", () => {
+    const tique = {
+      ...(compra("30000000003", "ESTACION DEMO", 0) as object),
+      netoGravado: 43754,
+      noGravado: 0,
+      iva: 9188.34,
+      otrosTributos: 0,
+      total: 59999.93,
+    } as never;
+    const a = asientoCompra(tique, "5.3.01.018");
+    const debe = a.lineas.reduce((t, l) => t + l.debe, 0);
+    const haber = a.lineas.reduce((t, l) => t + l.haber, 0);
+    expect(Math.round(debe * 100) / 100).toBe(haber);
+    expect(a.lineas[0]).toMatchObject({ cuenta: "5.3.01.018", debe: 50811.59 });
+  });
 });
