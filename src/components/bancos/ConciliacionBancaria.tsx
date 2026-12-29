@@ -34,7 +34,12 @@ import {
   TIPOS,
   type TipoMovimiento,
 } from "@/lib/movimientos/tipos";
-import { PLAN_MODELO, nombreCuenta } from "@/lib/plan/plan";
+import {
+  PLAN_MODELO,
+  nombreCuenta,
+  etiquetaCuenta,
+  avisoImputacion,
+} from "@/lib/plan/plan";
 
 const IMPUTABLES = PLAN_MODELO.filter((c) => c.imputable);
 
@@ -388,9 +393,14 @@ function Registrar({
           placeholder="Para cambiarla, escribí el código o el nombre de la cuenta"
           className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-2 py-1.5 text-sm"
         />
+        {avisoImputacion(imputacion, entra) && (
+          <span className="mt-1 block rounded-md bg-amber-50 p-2 font-medium text-amber-900">
+            ⚠ {avisoImputacion(imputacion, entra)}
+          </span>
+        )}
         <datalist id="cuentas-imputacion-banco">
           {IMPUTABLES.map((c) => (
-            <option key={c.codigo} value={`${c.codigo} ${c.nombre}`} />
+            <option key={c.codigo} value={etiquetaCuenta(c)} />
           ))}
         </datalist>
       </label>

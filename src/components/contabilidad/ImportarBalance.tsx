@@ -13,7 +13,7 @@ import {
 import type { SaldosIniciales } from "@/lib/contabilidad/indicadores";
 import type { Repositorio } from "@/lib/datos/repositorio";
 import { fechaCorta, pesos } from "@/lib/formato";
-import { nombreCuenta, PLAN_MODELO } from "@/lib/plan/plan";
+import { nombreCuenta, PLAN_MODELO, etiquetaCuenta } from "@/lib/plan/plan";
 
 const IMPUTABLES = PLAN_MODELO.filter((c) => c.imputable);
 const clave = (r: RenglonBalance) => `${r.origen}|${r.concepto}`;
@@ -183,7 +183,7 @@ export function ImportarBalance({
 
           <datalist id="cuentas-apertura">
             {IMPUTABLES.map((c) => (
-              <option key={c.codigo} value={`${c.codigo} ${c.nombre}`} />
+              <option key={c.codigo} value={etiquetaCuenta(c)} />
             ))}
           </datalist>
           <div className="overflow-x-auto">

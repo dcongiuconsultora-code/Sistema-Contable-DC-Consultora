@@ -10,7 +10,11 @@ import {
   sumasYSaldos,
 } from "@/lib/contabilidad/sumas-saldos";
 import { fechaCorta, pesos } from "@/lib/formato";
-import { nombreCuenta, PLAN_MODELO } from "@/lib/plan/plan";
+import {
+  nombreCuenta,
+  PLAN_MODELO,
+  etiquetaCuenta as etiquetaPlan,
+} from "@/lib/plan/plan";
 import { type ConfigUnidades, nombreUnidad } from "@/lib/unidades/unidades";
 
 const IMPUTABLES = PLAN_MODELO.filter((c) => c.imputable);
@@ -141,7 +145,7 @@ function FormAsiento({
     >
       <datalist id="cuentas-imputables">
         {IMPUTABLES.map((c) => (
-          <option key={c.codigo} value={`${c.codigo} ${c.nombre}`} />
+          <option key={c.codigo} value={etiquetaPlan(c)} />
         ))}
       </datalist>
       <div className="flex flex-wrap items-start justify-between gap-2">

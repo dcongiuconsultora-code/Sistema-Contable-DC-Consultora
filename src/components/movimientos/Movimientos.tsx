@@ -1,6 +1,11 @@
 "use client";
 
-import { nombreCuenta, PLAN_MODELO } from "@/lib/plan/plan";
+import {
+  nombreCuenta,
+  PLAN_MODELO,
+  etiquetaCuenta,
+  avisoImputacion,
+} from "@/lib/plan/plan";
 import {
   type CuentaBancaria,
   medioDeCuenta,
@@ -588,9 +593,14 @@ function Formulario({
             />
             <datalist id="cuentas-imputacion">
               {IMPUTABLES.map((c) => (
-                <option key={c.codigo} value={`${c.codigo} ${c.nombre}`} />
+                <option key={c.codigo} value={etiquetaCuenta(c)} />
               ))}
             </datalist>
+            {avisoImputacion(m.imputacion, entraPlata(m)) && (
+              <p className="rounded-md bg-amber-50 p-2 text-xs font-medium text-amber-900">
+                ⚠ {avisoImputacion(m.imputacion, entraPlata(m))}
+              </p>
+            )}
             <p className="text-xs text-stone-500">
               Vacío = la cuenta que corresponde según el concepto. Si la factura
               ya entra por ARCA, dejá Proveedores o Deudores por ventas para no
