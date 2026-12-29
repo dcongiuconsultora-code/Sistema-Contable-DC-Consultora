@@ -725,12 +725,30 @@ export function Importador({
   const conciliacion = useMemo(
     () =>
       resumenBanco
-        ? conciliarResumen(resumenBanco, movimientos, conocidos, {
-            ventas: ventas?.comprobantes ?? [],
-            compras: [...(compras?.comprobantes ?? []), ...ticketsPendientes],
-          })
+        ? conciliarResumen(
+            resumenBanco,
+            movimientos,
+            conocidos,
+            {
+              ventas: ventas?.comprobantes ?? [],
+              compras: [...(compras?.comprobantes ?? []), ...ticketsPendientes],
+            },
+            {
+              chequesIniciales: iniciales.fecha
+                ? Math.abs(iniciales.saldos["2.1.01.003"] ?? 0)
+                : undefined,
+            },
+          )
         : null,
-    [resumenBanco, movimientos, conocidos, ventas, compras, ticketsPendientes],
+    [
+      resumenBanco,
+      movimientos,
+      conocidos,
+      ventas,
+      compras,
+      ticketsPendientes,
+      iniciales,
+    ],
   );
   const deducciones = useMemo(
     () => archivosDeducciones.flatMap((a) => a.resultado.deducciones),

@@ -60,6 +60,13 @@ export function conciliarResumen(
     ventas: [],
     compras: [],
   },
+  opciones: {
+    /**
+     * Cheques emitidos pendientes al inicio (saldo de Cheques diferidos emitidos). Si se indica, cada
+     * cheque que debita el banco tiene que cancelar un cheque registrado: si no, queda sin registrar.
+     */
+    chequesIniciales?: number;
+  } = {},
 ): Conciliacion {
   const usadas = new Set<Comprobante>();
   // Las facturas agrupadas por importe redondeado: así cada movimiento del banco mira solo las de
@@ -223,6 +230,9 @@ export function conciliarResumen(
     };
   });
 
+  if (opciones.chequesIniciales !== undefined)
+    revisarCheques(filas, movimientos, opciones.chequesIniciales);
+
   // Los del cliente por banco dentro del período del resumen (con margen) que no se encontraron.
   const usados = new Set([...cruces.values()].map((m) => m.id));
   const desde = resumen.desde ? sumarDias(resumen.desde, -3) : null;
@@ -276,6 +286,8 @@ export function sugerenciaDesdeBanco(
   const encontrado =
     m.descripcion.match(/\b((?:20|23|24|27|30|33|34)\d{9})\b/)?.[1] ?? "";
   const cuit = ordenante || encontrado === propio ? "" : encontrado;
+  // "PAGO DE CHEQUE DE CAMARA": el banco no dice a quién se le dio el cheque.
+  if (/\bCHEQUE|\bCHQ\b/i.test(m.descripcion)) return { cuit, nombre: "" };
   const nombre = m.descripcion
     .replace(/^(ING\s+)?(TRANSF|TRF|TEF DATANET PR|CREDIN)[:\s]*/i, "")
     .replace(/^(MO\s+)?CCDO\s+(DIST|MISMO)\s+T\b\s*-?\s*/i, "")
@@ -286,4 +298,66 @@ export function sugerenciaDesdeBanco(
     .replace(/\s+VAR\b.*$/i, "")
     .trim();
   return { cuit, nombre };
+}
+
+const CHEQUES_DIFERIDOS = "2.1.01.003";
+
+/**
+ * Cada cheque que paga el banco cancela un cheque emitido: el registrado por el mismo importe o,
+ * por orden de fecha, los que venían del ejercicio anterior. Si no hay ninguno, no se sabe a quién
+ * se le dio el cheque y queda sin registrar, para registrarlo como pago al proveedor.
+ */
+function revisarCheques(
+  filas: FilaConciliacion[],
+  movimientos: Movimiento[],
+  iniciales: number,
+) {
+  const emitidos = movimientos.filter(
+    (m) =>
+      m.medio === "cheque" && m.tipo !== "cobro" && m.estado !== "observado",
+  );
+  const usados = new Set<string>();
+  let restante = Math.max(0, iniciales);
+  const cheques = filas
+    .filter(
+      (f) =>
+        f.estado === "automatico" &&
+        f.clasificacion.cuenta === CHEQUES_DIFERIDOS &&
+        f.movimiento.importe < 0,
+    )
+    .sort((a, b) => a.movimiento.fecha.localeCompare(b.movimiento.fecha));
+  for (const f of cheques) {
+    const importe = Math.abs(f.movimiento.importe);
+    const emitido = emitidos.find(
+      (e) =>
+        !usados.has(e.id) &&
+        Math.abs(e.importe - importe) <= 0.01 &&
+        e.fecha <= f.movimiento.fecha,
+    );
+    if (emitido) {
+      usados.add(emitido.id);
+      f.clasificacion = {
+        ...f.clasificacion,
+        concepto: `Pago del cheque dado a ${emitido.contraparte || "proveedor"} el ${emitido.fecha.split("-").reverse().join("/")}`,
+      };
+      continue;
+    }
+    if (restante >= importe - 0.01) {
+      restante = redondear(restante - importe);
+      f.clasificacion = {
+        ...f.clasificacion,
+        concepto: "Pago de cheque emitido en el ejercicio anterior",
+      };
+      continue;
+    }
+    f.estado = "sin_registrar";
+    f.clasificacion = {
+      ...f.clasificacion,
+      concepto:
+        "Pago de cheque: no hay cheque registrado por este importe (¿a qué proveedor se le dio?)",
+      cuenta: null,
+      nombreCuenta: null,
+      automatica: false,
+    };
+  }
 }
