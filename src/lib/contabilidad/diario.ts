@@ -98,14 +98,18 @@ export function asientoVenta(c: Comprobante): Asiento {
 }
 
 /** Compra (recibido o ticket): Compras, IVA crédito fiscal y percepciones contra Proveedores. */
-export function asientoCompra(c: Comprobante): Asiento {
+export function asientoCompra(
+  c: Comprobante,
+  /** Cuenta de gasto del proveedor (si no tiene, Compras de mercaderías). */
+  cuenta: string = CUENTAS_DEFECTO.compras,
+): Asiento {
   const neto = c.netoGravado + c.noGravado + c.exento;
   return {
     fecha: c.fecha,
     origen: "ARCA",
     descripcion: descripcionComprobante(c),
     lineas: sinCeros([
-      linea(CUENTAS_DEFECTO.compras, neto, 0),
+      linea(cuenta, neto, 0),
       linea(CUENTAS_DEFECTO.ivaCredito, c.iva, 0),
       linea(CUENTAS_DEFECTO.percepcionesCompras, c.otrosTributos, 0),
       linea(CUENTAS_DEFECTO.proveedores, 0, c.total, c.contraparte),
@@ -147,6 +151,8 @@ export interface FuentesDiario {
   manuales?: Asiento[];
   /** Asientos automáticos de las liquidaciones de impuestos (IVA, IIBB). */
   impuestos?: Asiento[];
+  /** Cuenta de gasto de cada proveedor (CUIT → cuenta). */
+  cuentasProveedor?: Record<string, string>;
 }
 
 /** Libro diario con todo lo que entró al sistema, ordenado por fecha. */
@@ -158,7 +164,7 @@ export function generarDiario(f: FuentesDiario): Asiento[] {
       unidad: unidadDeVenta(c, cfg),
     })),
     ...f.compras.map((c) => ({
-      ...asientoCompra(c),
+      ...asientoCompra(c, f.cuentasProveedor?.[c.cuitContraparte]),
       unidad: unidadDeCompra(c, cfg),
       reparto: repartoDeCompra(c, cfg),
     })),

@@ -92,6 +92,7 @@ import {
 import { nombrePeriodo } from "@/lib/formato";
 import { OrdenesTrabajo } from "@/components/ordenes/OrdenesTrabajo";
 import { CargarComprobante } from "./CargarComprobante";
+import { CuentasProveedores } from "./CuentasProveedores";
 import { ConsultasCliente } from "@/components/bancos/ConsultasCliente";
 import type { ConsultaBanco } from "@/lib/bancos/consultas";
 import { type LectorTicket, leerConServidor } from "@/lib/tickets/lector";
@@ -353,6 +354,8 @@ export function Importador({
   const [indicesIpc, setIndicesIpc] = useState<Indices>(INDICES_FACPCE);
   const [menuMovil, setMenuMovil] = useState(false);
   const [consultasBanco, setConsultasBanco] = useState<ConsultaBanco[]>([]);
+  /** Cuenta de gasto de cada proveedor (CUIT → cuenta). */
+  const [cuentasProv, setCuentasProv] = useState<Record<string, string>>({});
   const [propias, setPropias] = useState<{
     clientes: Contraparte[];
     proveedores: Contraparte[];
@@ -442,6 +445,9 @@ export function Importador({
           await repo.liquidacionesIibb(empresaId).catch(() => ({})),
         );
         setConsultasBanco(await repo.consultasBanco(empresaId).catch(() => []));
+        setCuentasProv(
+          await repo.cuentasProveedor(empresaId).catch(() => ({})),
+        );
         setPropias(
           await repo
             .contrapartes(empresaId)
@@ -862,6 +868,7 @@ export function Importador({
       })),
       unidades,
       manuales,
+      cuentasProveedor: cuentasProv,
       impuestos: esMono
         ? []
         : [
@@ -883,6 +890,7 @@ export function Importador({
     movimientos,
     conciliacion,
     resumenBanco,
+    cuentasProv,
   ]);
   const alertas: Alertas = {
     observados: movimientos.filter((m) => m.estado === "observado").length,
@@ -2191,36 +2199,62 @@ export function Importador({
                 />
               )}
               {pestana === "compras" && (
-                <LibroIva
-                  titulo={`${esMono ? "Compras y gastos" : "Libro IVA Compras"} · ${nombrePeriodo(periodo)}`}
-                  comprobantes={comprasPeriodo}
-                  simple={esMono}
-                  onQuitar={
-                    esEstudio && repo && empresaId
-                      ? (c) =>
-                          guardar(async () => {
-                            await repo.borrarComprobante(
-                              empresaId,
-                              "compras",
-                              c,
-                            );
-                            await recargar();
-                          })
-                      : undefined
-                  }
-                  accion={{
-                    texto: "Pagar",
-                    onClick: (c) =>
-                      setCobroPago({
-                        tipo: "pago_proveedor",
-                        contraparte: c.contraparte,
-                        cuit: c.cuitContraparte,
-                        importe: c.total,
-                        referencia: `${c.tipoNombre} ${String(c.puntoVenta).padStart(5, "0")}-${String(c.numeroDesde).padStart(8, "0")}`,
-                        unidad: unidadDeCompra(c, unidades),
-                      }),
-                  }}
-                />
+                <>
+                  <LibroIva
+                    titulo={`${esMono ? "Compras y gastos" : "Libro IVA Compras"} · ${nombrePeriodo(periodo)}`}
+                    comprobantes={comprasPeriodo}
+                    simple={esMono}
+                    onQuitar={
+                      esEstudio && repo && empresaId
+                        ? (c) =>
+                            guardar(async () => {
+                              await repo.borrarComprobante(
+                                empresaId,
+                                "compras",
+                                c,
+                              );
+                              await recargar();
+                            })
+                        : undefined
+                    }
+                    accion={{
+                      texto: "Pagar",
+                      onClick: (c) =>
+                        setCobroPago({
+                          tipo: "pago_proveedor",
+                          contraparte: c.contraparte,
+                          cuit: c.cuitContraparte,
+                          importe: c.total,
+                          referencia: `${c.tipoNombre} ${String(c.puntoVenta).padStart(5, "0")}-${String(c.numeroDesde).padStart(8, "0")}`,
+                          unidad: unidadDeCompra(c, unidades),
+                        }),
+                    }}
+                  />
+                  {esEstudio && conexion && !esMono && (
+                    <CuentasProveedores
+                      compras={[
+                        ...(compras?.comprobantes ?? []),
+                        ...ticketsPendientes,
+                      ]}
+                      movimientos={movimientos}
+                      asignadas={cuentasProv}
+                      puedeEditar={esEstudio}
+                      onGuardar={async (cambios) => {
+                        await conexion.repo.guardarCuentasProveedor(
+                          conexion.empresa.id,
+                          cambios,
+                        );
+                        setCuentasProv((a) => {
+                          const n = { ...a };
+                          for (const [cuit, c] of Object.entries(cambios))
+                            if (c) n[cuit] = c;
+                            else delete n[cuit];
+                          return n;
+                        });
+                      }}
+                    />
+                  )}
+                </>
               )}
               {pestana === "deducciones" && !esMono && (
                 <TablaDeducciones deducciones={deducciones} periodo={periodo} />

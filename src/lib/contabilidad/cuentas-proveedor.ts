@@ -1,0 +1,102 @@
+// Cuenta de gasto de cada proveedor: sus facturas de compra se registran contra esa cuenta en lugar
+// de "Compras de mercaderías", así los egresos aparecen en su rubro (administración,
+// comercialización) en las sumas y saldos, los mayores y el estado de resultados.
+import type { Comprobante } from "@/lib/arca/tipos";
+import type { Movimiento } from "@/lib/movimientos/tipos";
+
+/** CUIT del proveedor → cuenta del plan. */
+export type CuentasProveedor = Record<string, string>;
+
+/** [patrón del nombre, cuenta]: sugerencias por el nombre del proveedor. */
+const POR_NOMBRE: [RegExp, string][] = [
+  [
+    /\b(EDESA|EDET|EJESA|EDEMSA|EDENOR|EDESUR|EPEC|ENERGIA|ELECTRICIDAD|ELECTRIC)\b/i,
+    "5.3.01.009",
+  ],
+  [
+    /\b(GASNOR|NATURGY|CAMUZZI|METROGAS|LITORAL GAS|GAS NATURAL|ECOGAS)\b/i,
+    "5.3.01.010",
+  ],
+  [/\bAGUAS?\b/i, "5.3.01.011"],
+  [
+    /\b(TELECOM|PERSONAL|MOVISTAR|TELEFONICA|CLARO|AMX|FIBERTEL|TELECENTRO|INTERNET)\b/i,
+    "5.3.01.012",
+  ],
+  [
+    /\b(YPF|SHELL|AXION|PUMA ENERGY|PETROBRAS|COMBUSTIBLES?|ESTACION DE SERVICIO)\b/i,
+    "5.3.01.018",
+  ],
+  [
+    /\b(SEGUROS?|ASEGURADORA|LA SEGUNDA|SANCOR|FEDERACION PATRONAL|LA CAJA|MAPFRE|RIVADAVIA)\b/i,
+    "5.3.01.015",
+  ],
+  [/\b(GOOGLE|MICROSOFT|ADOBE|SOFTWARE|SISTEMAS)\b/i, "5.3.01.014"],
+  [/\b(INMOBILIARIA|ALQUILER(ES)?)\b/i, "5.3.01.007"],
+  [
+    /\b(ANDREANI|OCA|CORREO ARGENTINO|TRANSPORTE|LOGISTICA|FLETES?)\b/i,
+    "5.2.01.005",
+  ],
+  [/\b(PUBLICIDAD|FACEBOOK|META PLATFORMS)\b/i, "5.2.01.004"],
+  [/\b(LIMPIEZA)\b/i, "5.3.01.017"],
+  [/\b(LIBRERIA|PAPELERA)\b/i, "5.3.01.013"],
+  [/\b(BANCO|BBVA|SANTANDER|GALICIA|MACRO)\b/i, "5.3.01.024"],
+];
+
+/**
+ * Cuenta que se le sugiere a un proveedor: honorarios si se le pagaron honorarios; si no, por el
+ * nombre. null si no hay nada que sugerir (queda en Compras de mercaderías).
+ */
+export function sugerirCuenta(
+  cuit: string,
+  nombre: string,
+  movimientos: Movimiento[],
+): string | null {
+  if (
+    movimientos.some(
+      (m) => m.tipo === "honorarios" && m.cuitContraparte === cuit,
+    )
+  )
+    return "5.3.01.005";
+  const n = nombre
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
+  return POR_NOMBRE.find(([re]) => re.test(n))?.[1] ?? null;
+}
+
+export interface ProveedorCompras {
+  cuit: string;
+  nombre: string;
+  facturas: number;
+  neto: number;
+  cuenta: string | null;
+  sugerida: string | null;
+}
+
+/** Proveedores de las compras con lo que se les compró y su cuenta (la asignada o la sugerida). */
+export function proveedoresDeCompras(
+  compras: Comprobante[],
+  asignadas: CuentasProveedor,
+  movimientos: Movimiento[],
+): ProveedorCompras[] {
+  const porCuit = new Map<string, ProveedorCompras>();
+  for (const c of compras) {
+    if (c.cuitContraparte.length !== 11) continue;
+    const p = porCuit.get(c.cuitContraparte) ?? {
+      cuit: c.cuitContraparte,
+      nombre: c.contraparte,
+      facturas: 0,
+      neto: 0,
+      cuenta: asignadas[c.cuitContraparte] ?? null,
+      sugerida: null,
+    };
+    p.facturas += 1;
+    p.neto =
+      Math.round((p.neto + c.netoGravado + c.noGravado + c.exento) * 100) / 100;
+    if (!p.nombre && c.contraparte) p.nombre = c.contraparte;
+    porCuit.set(c.cuitContraparte, p);
+  }
+  for (const p of porCuit.values())
+    p.sugerida = sugerirCuenta(p.cuit, p.nombre, movimientos);
+  return [...porCuit.values()].sort((a, b) => b.neto - a.neto);
+}

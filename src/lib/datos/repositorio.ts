@@ -1291,6 +1291,47 @@ export class Repositorio {
     }
   }
 
+  // Cuenta de gasto de cada proveedor -------------------------------------------------------------
+
+  async cuentasProveedor(empresaId: string): Promise<Record<string, string>> {
+    const { data, error } = await this.db
+      .from("cuentas_proveedor")
+      .select("cuit, cuenta")
+      .eq("empresa_id", empresaId);
+    fallar(error, "leer las cuentas de los proveedores");
+    return Object.fromEntries((data ?? []).map((x) => [x.cuit, x.cuenta]));
+  }
+
+  /** Asigna (o con null quita) la cuenta de gasto de varios proveedores. */
+  async guardarCuentasProveedor(
+    empresaId: string,
+    cambios: Record<string, string | null>,
+  ) {
+    const poner = Object.entries(cambios).filter(([, c]) => c);
+    const quitar = Object.entries(cambios)
+      .filter(([, c]) => !c)
+      .map(([cuit]) => cuit);
+    if (poner.length) {
+      const { error } = await this.db.from("cuentas_proveedor").upsert(
+        poner.map(([cuit, cuenta]) => ({
+          empresa_id: empresaId,
+          cuit,
+          cuenta,
+          actualizado_en: new Date().toISOString(),
+        })),
+      );
+      fallar(error, "guardar las cuentas de los proveedores");
+    }
+    if (quitar.length) {
+      const { error } = await this.db
+        .from("cuentas_proveedor")
+        .delete()
+        .eq("empresa_id", empresaId)
+        .in("cuit", quitar);
+      fallar(error, "quitar las cuentas de los proveedores");
+    }
+  }
+
   // Consultas al cliente sobre el banco -----------------------------------------------------------
 
   async consultasBanco(empresaId: string): Promise<ConsultaBanco[]> {
