@@ -21,11 +21,13 @@ export interface PagoSinIdentificar {
 }
 
 interface Props {
+  /** Cuentas de los que facturan honorarios (se muestran aparte de los proveedores). */
+  honorarios?: CuentaCorriente[];
   /** Pagos del banco registrados sin el proveedor real (el banco no dice a quién se pagó). */
   sinIdentificar?: PagoSinIdentificar[];
   onIdentificar?: (
     id: string,
-    a: { nombre: string; cuit: string } | "propia",
+    a: { nombre: string; cuit: string } | "propia" | "sin_factura",
   ) => Promise<void> | void;
   clientes: CuentaCorriente[];
   proveedores: CuentaCorriente[];
@@ -145,8 +147,11 @@ function Consultar({
   );
 }
 
+/** Pestañas: los honorarios (profesionales y de directores) van aparte de los proveedores. */
+type Pestana = Lado | "honorarios";
+
 const TEXTOS: Record<
-  Lado,
+  Pestana,
   {
     titulo: string;
     total: string;
@@ -168,6 +173,13 @@ const TEXTOS: Record<
     cargo: "Facturado",
     abono: "Pagado",
     aFavor: "Saldo a favor nuestro",
+  },
+  honorarios: {
+    titulo: "Honorarios",
+    total: "Honorarios a pagar",
+    cargo: "Facturado",
+    abono: "Pagado",
+    aFavor: "Pagado de más",
   },
 };
 
@@ -402,7 +414,9 @@ function SinIdentificar({
                   ? "Cobro · "
                   : m.tipo === "banco"
                     ? "Sin registrar · "
-                    : ""}
+                    : m.tipo === "sin_factura"
+                      ? "Sin factura · "
+                      : ""}
                 {m.descripcion}
               </span>
               <input
@@ -425,6 +439,16 @@ function SinIdentificar({
               >
                 Asignar
               </button>
+              {m.tipo === "sin_factura" && (
+                <button
+                  type="button"
+                  onClick={() => onIdentificar(m.id, "sin_factura")}
+                  className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs"
+                  title="Compra de contado con ticket o sin factura a nombre de la empresa: va directo a Compras"
+                >
+                  Compra sin factura
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onIdentificar(m.id, "propia")}
@@ -450,12 +474,19 @@ export function CuentasCorrientes({
   contacto,
   sinIdentificar = [],
   onIdentificar,
+  honorarios = [],
 }: Props) {
-  const [lado, setLado] = useState<Lado>("cliente");
+  const [pestana, setLado] = useState<Pestana>("cliente");
+  const lado: Lado = pestana === "cliente" ? "cliente" : "proveedor";
   const [abierta, setAbierta] = useState<string | null>(null);
   const [soloConSaldo, setSoloConSaldo] = useState(true);
-  const cuentas = lado === "cliente" ? clientes : proveedores;
-  const t = TEXTOS[lado];
+  const listas: Record<Pestana, CuentaCorriente[]> = {
+    cliente: clientes,
+    proveedor: proveedores,
+    honorarios,
+  };
+  const cuentas = listas[pestana];
+  const t = TEXTOS[pestana];
   const visibles = cuentas.filter(
     (c) => !soloConSaldo || Math.abs(c.saldo) > 0.005,
   );
@@ -472,7 +503,13 @@ export function CuentasCorrientes({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1 rounded-lg bg-stone-200/70 p-1 text-sm">
-          {(["cliente", "proveedor"] as Lado[]).map((l) => (
+          {(
+            [
+              "cliente",
+              "proveedor",
+              ...(honorarios.length ? ["honorarios"] : []),
+            ] as Pestana[]
+          ).map((l) => (
             <button
               key={l}
               type="button"
@@ -480,10 +517,9 @@ export function CuentasCorrientes({
                 setLado(l);
                 setAbierta(null);
               }}
-              className={`rounded-md px-3 py-1.5 font-medium ${lado === l ? "bg-white text-marca shadow-sm" : "text-stone-600"}`}
+              className={`rounded-md px-3 py-1.5 font-medium ${pestana === l ? "bg-white text-marca shadow-sm" : "text-stone-600"}`}
             >
-              {TEXTOS[l].titulo} (
-              {(l === "cliente" ? clientes : proveedores).length})
+              {TEXTOS[l].titulo} ({listas[l].length})
             </button>
           ))}
         </div>
@@ -542,13 +578,25 @@ export function CuentasCorrientes({
         ))}
       </section>
 
-      {lado === "proveedor" && sinIdentificar.length > 0 && onIdentificar && (
-        <SinIdentificar
-          lista={sinIdentificar}
-          proveedores={proveedores}
-          onIdentificar={onIdentificar}
-        />
+      {pestana === "honorarios" && (
+        <p className="rounded-xl border border-stone-200 bg-white p-3 text-sm text-stone-600">
+          Profesionales y directores que facturan honorarios: no son
+          proveedores. La factura va a Honorarios a pagar (o Honorarios de
+          directores a pagar) y el pago la cancela. Se definen en Impuestos →
+          Libro IVA Compras → «Cuenta de cada proveedor»: 5.3.01.005 Honorarios
+          profesionales o 5.3.01.006 Honorarios de directores.
+        </p>
       )}
+
+      {pestana === "proveedor" &&
+        sinIdentificar.length > 0 &&
+        onIdentificar && (
+          <SinIdentificar
+            lista={sinIdentificar}
+            proveedores={proveedores}
+            onIdentificar={onIdentificar}
+          />
+        )}
 
       {detalle && (
         <Detalle

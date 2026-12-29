@@ -18,7 +18,7 @@ import {
 
 /** Lo que se quiere cobrar o pagar: un comprobante o el saldo de una cuenta corriente. */
 export interface PedidoCobroPago {
-  tipo: "cobro" | "pago_proveedor";
+  tipo: "cobro" | "pago_proveedor" | "honorarios";
   contraparte: string;
   cuit: string;
   importe: number;
@@ -110,6 +110,8 @@ export function CobrarPagar({
     const m: Movimiento = {
       id: crypto.randomUUID(),
       tipo: pedido.tipo,
+      // Honorarios con factura: el pago cancela Honorarios a pagar.
+      conFactura: pedido.tipo === "honorarios" ? true : undefined,
       fecha,
       importe: neto,
       medio: cuenta ? medioDeCuenta(cuenta) : medio,

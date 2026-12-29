@@ -127,12 +127,14 @@ export function cuentasCorrientes(
     });
   }
 
+  const porPalabras = cuitPorPalabras(cuitPorNombre);
   for (const m of movimientos) {
     if (m.estado === "observado" || ladoDelMovimiento(m) !== lado) continue;
     const cuit =
       m.cuitContraparte.length === 11
         ? m.cuitContraparte
-        : cuitPorNombre.get(normalizarNombre(m.contraparte));
+        : (cuitPorNombre.get(normalizarNombre(m.contraparte)) ??
+          porPalabras(m.contraparte));
     const clave = cuit ?? `nombre:${normalizarNombre(m.contraparte)}`;
     const cuenta = obtener(clave, m.contraparte, cuit ?? "");
     const retenciones = (m.retenciones ?? []).filter((r) => r.importe > 0);
@@ -211,4 +213,30 @@ export function cuentasCorrientes(
       };
     })
     .sort((a, b) => Math.abs(b.saldo) - Math.abs(a.saldo));
+}
+
+/**
+ * Reconoce un nombre escrito de otra forma ("daniela congiu" = "CONGIU MARIA DANIELA"): todas sus
+ * palabras están en el nombre de una sola cuenta.
+ */
+export function cuitPorPalabras(cuitPorNombre: Map<string, string>) {
+  const palabras = (n: string) =>
+    normalizarNombre(n)
+      .split(" ")
+      .filter(
+        (w) => w.length >= 3 && !/^(SA|SRL|SAS|SOCIEDAD|ANONIMA|CIA)$/.test(w),
+      );
+  const nombres = [...cuitPorNombre].map(
+    ([n, cuit]) => [new Set(palabras(n)), cuit] as const,
+  );
+  return (nombre: string): string | undefined => {
+    const buscadas = palabras(nombre);
+    if (!buscadas.length) return undefined;
+    const cuits = new Set(
+      nombres
+        .filter(([p]) => buscadas.every((w) => p.has(w)))
+        .map(([, cuit]) => cuit),
+    );
+    return cuits.size === 1 ? [...cuits][0] : undefined;
+  };
 }

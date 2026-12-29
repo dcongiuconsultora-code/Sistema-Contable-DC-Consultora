@@ -3,7 +3,11 @@ import type { FilaConciliacion } from "@/lib/bancos/conciliacion";
 import { generarAsiento, type LineaAsiento } from "@/lib/movimientos/asiento";
 import type { Movimiento } from "@/lib/movimientos/tipos";
 import { nombreCuenta } from "@/lib/plan/plan";
-import { cuentasEfectivas, deudaDe } from "./cuentas-proveedor";
+import {
+  HONORARIOS_A_PAGAR,
+  cuentasEfectivas,
+  deudaDe,
+} from "./cuentas-proveedor";
 import {
   type ConfigUnidades,
   SIN_UNIDADES,
@@ -179,12 +183,19 @@ export function generarDiario(f: FuentesDiario): Asiento[] {
   const lineasPago = (m: Movimiento) => {
     const lineas = generarAsiento(m);
     const deuda =
-      m.tipo === "pago_proveedor" && !m.imputacion
+      (m.tipo === "pago_proveedor" ||
+        (m.tipo === "honorarios" && m.conFactura !== false)) &&
+      !m.imputacion
         ? deudaDe(cuentas[m.cuitContraparte])
         : null;
+    // El pago cancela la misma deuda que generó la factura (Honorarios a pagar, de directores…).
+    const desde =
+      m.tipo === "honorarios"
+        ? HONORARIOS_A_PAGAR
+        : CUENTAS_DEFECTO.proveedores;
     return deuda
       ? lineas.map((l) =>
-          l.cuenta === CUENTAS_DEFECTO.proveedores
+          l.cuenta === desde
             ? { ...l, cuenta: deuda, nombre: nombreCuenta(deuda) }
             : l,
         )

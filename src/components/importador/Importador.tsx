@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  cuentasEfectivas,
+  esHonorario,
+} from "@/lib/contabilidad/cuentas-proveedor";
 import { Mensajes } from "@/components/mensajes/Mensajes";
 import { Marca } from "@/components/Marca";
 import { CajaDiaria } from "@/components/caja/CajaDiaria";
@@ -63,7 +67,10 @@ import {
   CuentasCorrientes,
   type PagoSinIdentificar,
 } from "@/components/cuentas/CuentasCorrientes";
-import { cuentasCorrientes } from "@/lib/cuentas/cuenta-corriente";
+import {
+  cuentasCorrientes,
+  normalizarNombre,
+} from "@/lib/cuentas/cuenta-corriente";
 import {
   CONSUMIDOR_FINAL,
   type Contraparte,
@@ -714,6 +721,15 @@ export function Importador({
       ),
     [compras, ticketsPendientes, movimientos, fechaCorte],
   );
+  // Los que facturan honorarios (profesionales, directores) se muestran aparte de los proveedores.
+  const { ctasSoloProveedores, ctasHonorarios } = useMemo(() => {
+    const efectivas = cuentasEfectivas(cuentasProv, movimientos);
+    const honorario = (c: { cuit: string }) => esHonorario(efectivas[c.cuit]);
+    return {
+      ctasSoloProveedores: ctasProveedores.filter((c) => !honorario(c)),
+      ctasHonorarios: ctasProveedores.filter(honorario),
+    };
+  }, [ctasProveedores, cuentasProv, movimientos]);
   // Clientes y proveedores por CUIT, para reconocerlos en el resumen del banco.
   const conocidos = useMemo(() => {
     const porCuit = (comprobantes: Comprobante[]) =>
@@ -794,9 +810,41 @@ export function Importador({
         descripcion: f.movimiento.descripcion,
       });
     }
+    // Pagos a nombres que no tienen ninguna factura (por eso dan saldo a favor): se asignan al
+    // proveedor que corresponde o se pasan a compra sin factura.
+    const grupos = new Map<string, string[]>();
+    const yaListados = new Set(lista.map((x) => x.id));
+    for (const c of ctasSoloProveedores) {
+      if (c.saldo > -1 || c.items.some((i) => i.cargo > 0)) continue;
+      if (c.cuit && c.cuit === cuitCliente) continue;
+      const ids = movimientos
+        .filter(
+          (m) =>
+            m.estado !== "observado" &&
+            !m.imputacion &&
+            !yaListados.has(m.id) &&
+            (m.tipo === "pago_proveedor" ||
+              (m.tipo === "gasto" && m.conFactura)) &&
+            (c.cuit
+              ? m.cuitContraparte === c.cuit
+              : m.cuitContraparte.length !== 11 &&
+                `nombre:${normalizarNombre(m.contraparte)}` === c.clave),
+        )
+        .map((m) => m.id);
+      if (!ids.length) continue;
+      const id = `grupo:${c.clave}`;
+      grupos.set(id, ids);
+      lista.push({
+        id,
+        fecha: c.items[c.items.length - 1]?.fecha ?? "",
+        importe: -c.saldo,
+        tipo: "sin_factura",
+        descripcion: `${c.nombre} · ${ids.length === 1 ? "1 pago" : `${ids.length} pagos`} sin ninguna factura`,
+      });
+    }
     lista.sort((x, y) => x.fecha.localeCompare(y.fecha));
-    return { lista, delBanco };
-  }, [movimientos, conciliacion, cuitCliente]);
+    return { lista, delBanco, grupos };
+  }, [movimientos, conciliacion, cuitCliente, ctasSoloProveedores]);
   const deducciones = useMemo(
     () => archivosDeducciones.flatMap((a) => a.resultado.deducciones),
     [archivosDeducciones],
@@ -1762,12 +1810,15 @@ export function Importador({
           </section>
           <CuentasCorrientes
             clientes={ctasClientes}
-            proveedores={ctasProveedores}
+            proveedores={ctasSoloProveedores}
+            honorarios={ctasHonorarios}
             fechaCorte={fechaCorte}
             sinIdentificar={esEstudio ? sinProveedor.lista : []}
             onIdentificar={(id, a) => {
+              const grupo = sinProveedor.grupos.get(id);
+              const ids = new Set(grupo ?? [id]);
               const banco = sinProveedor.delBanco.get(id);
-              if (banco) {
+              if (banco && a !== "sin_factura") {
                 // Débito del banco todavía sin registrar: se registra como pago a ese proveedor.
                 registrarDesdeBanco([
                   {
@@ -1798,21 +1849,30 @@ export function Importador({
               }
               actualizarMovimientos(
                 movimientos.map((m) =>
-                  m.id !== id
+                  !ids.has(m.id)
                     ? m
-                    : a === "propia"
+                    : a === "sin_factura"
                       ? {
+                          // Compra de contado sin factura a nombre de la empresa: va directo a Compras.
                           ...m,
-                          contraparte: "Transferencia entre cuentas propias",
-                          cuitContraparte: "",
-                          imputacion: "1.1.01.006",
+                          tipo: "gasto",
+                          cuenta: "5.1.01.004",
+                          conFactura: false,
                         }
-                      : {
-                          ...m,
-                          tipo: m.tipo === "cobro" ? m.tipo : "pago_proveedor",
-                          contraparte: a.nombre,
-                          cuitContraparte: a.cuit,
-                        },
+                      : a === "propia"
+                        ? {
+                            ...m,
+                            contraparte: "Transferencia entre cuentas propias",
+                            cuitContraparte: "",
+                            imputacion: "1.1.01.006",
+                          }
+                        : {
+                            ...m,
+                            tipo:
+                              m.tipo === "cobro" ? m.tipo : "pago_proveedor",
+                            contraparte: a.nombre,
+                            cuitContraparte: a.cuit,
+                          },
                 ),
               );
             }}
@@ -1832,7 +1892,12 @@ export function Importador({
             }
             onRegistrar={(cuenta, importe, referencia) =>
               setCobroPago({
-                tipo: cuenta.lado === "cliente" ? "cobro" : "pago_proveedor",
+                tipo:
+                  cuenta.lado === "cliente"
+                    ? "cobro"
+                    : ctasHonorarios.some((h) => h.clave === cuenta.clave)
+                      ? "honorarios"
+                      : "pago_proveedor",
                 contraparte: cuenta.nombre,
                 cuit: cuenta.cuit,
                 importe,

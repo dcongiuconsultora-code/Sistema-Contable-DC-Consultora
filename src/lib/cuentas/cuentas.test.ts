@@ -6,7 +6,11 @@ import {
 } from "@/lib/bancos/conciliacion";
 import type { ResumenBancario } from "@/lib/bancos/tipos";
 import type { Movimiento } from "@/lib/movimientos/tipos";
-import { cuentasCorrientes, normalizarNombre } from "./cuenta-corriente";
+import {
+  cuentasCorrientes,
+  cuitPorPalabras,
+  normalizarNombre,
+} from "./cuenta-corriente";
 
 function comp(
   fecha: string,
@@ -341,5 +345,19 @@ describe("Sugerencias por nombre", () => {
       cuitContraparte: "30722222222",
       contraparte: "Otro Cliente S.R.L.",
     });
+  });
+});
+
+describe("nombres escritos de otra forma", () => {
+  it("reconoce el nombre por sus palabras si coincide con una sola cuenta", () => {
+    const buscar = cuitPorPalabras(
+      new Map([
+        ["CONGIU MARIA DANIELA", "27000000003"],
+        ["CORRALON DEMO SRL", "30600000006"],
+      ]),
+    );
+    expect(buscar("daniela congiu")).toBe("27000000003");
+    expect(buscar("Corralón Demo")).toBe("30600000006");
+    expect(buscar("pedidos del dia")).toBeUndefined();
   });
 });

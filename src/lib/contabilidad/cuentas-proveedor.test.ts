@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asientoCompra } from "./diario";
+import { asientoCompra, generarDiario } from "./diario";
 import { proveedoresDeCompras, sugerirCuenta } from "./cuentas-proveedor";
 
 const compra = (cuit: string, nombre: string, neto: number) =>
@@ -139,5 +139,39 @@ describe("materia prima de la unidad que fabrica", () => {
       "30600000006": "5.1.01.005",
       "30500000005": "5.3.01.009",
     });
+  });
+});
+
+describe("honorarios de directores", () => {
+  it("la factura y el pago van contra Honorarios de directores a pagar", () => {
+    const d = generarDiario({
+      ventas: [],
+      compras: [compra("27000000002", "SOCIA DEMO", 1000)],
+      movimientos: [
+        {
+          id: "1",
+          tipo: "honorarios",
+          fecha: "2026-10-10",
+          importe: 1000,
+          medio: "banco_cc",
+          contraparte: "SOCIA DEMO",
+          cuitContraparte: "27000000002",
+          conFactura: true,
+          nota: "",
+          estado: "aprobado",
+        },
+      ] as never,
+      banco: [],
+      cuentasProveedor: { "27000000002": "5.3.01.006" },
+    });
+    const saldo = (cuenta: string) =>
+      d
+        .flatMap((x) => x.lineas)
+        .filter((l) => l.cuenta === cuenta)
+        .reduce((t, l) => t + l.debe - l.haber, 0);
+    expect(saldo("5.3.01.006")).toBe(1000);
+    expect(saldo("2.1.06.002")).toBe(0);
+    expect(saldo("2.1.07.006")).toBe(0);
+    expect(saldo("2.1.01.001")).toBe(0);
   });
 });

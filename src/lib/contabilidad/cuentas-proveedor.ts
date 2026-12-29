@@ -131,5 +131,20 @@ export function cuentasEfectivas(
 
 /** Contra qué deuda va la factura (y su pago): los honorarios, Honorarios a pagar. */
 export function deudaDe(cuentaGasto: string | undefined) {
-  return cuentaGasto === CUENTA_HONORARIOS ? HONORARIOS_A_PAGAR : null;
+  return cuentaGasto === CUENTA_HONORARIOS
+    ? HONORARIOS_A_PAGAR
+    : cuentaGasto === HONORARIOS_DIRECTORES
+      ? DIRECTORES_A_PAGAR
+      : null;
+}
+
+/** Honorarios de directores (socios que cobran honorarios por su función). */
+export const HONORARIOS_DIRECTORES = "5.3.01.006";
+export const DIRECTORES_A_PAGAR = "2.1.06.002";
+
+/** Proveedores que en realidad son honorarios (profesionales o de directores): no van en Proveedores. */
+export function esHonorario(cuentaGasto: string | undefined) {
+  return (
+    cuentaGasto === CUENTA_HONORARIOS || cuentaGasto === HONORARIOS_DIRECTORES
+  );
 }
