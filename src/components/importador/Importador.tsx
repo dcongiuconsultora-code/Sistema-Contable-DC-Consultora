@@ -45,7 +45,12 @@ import {
   unidadDeVenta,
 } from "@/lib/unidades/unidades";
 import { type Alertas, Tablero } from "@/components/tablero/Tablero";
-import { conciliarResumen } from "@/lib/bancos/conciliacion";
+import {
+  conciliarResumen,
+  sugerenciaDesdeBanco,
+  type FilaConciliacion,
+} from "@/lib/bancos/conciliacion";
+import { claveMovimiento } from "@/lib/bancos/consultas";
 import {
   consolidar,
   mismoResumen,
@@ -54,7 +59,10 @@ import {
 import type { ResumenBancario } from "@/lib/bancos/tipos";
 import { type Asiento, generarDiario } from "@/lib/contabilidad/diario";
 import type { SaldosIniciales } from "@/lib/contabilidad/indicadores";
-import { CuentasCorrientes } from "@/components/cuentas/CuentasCorrientes";
+import {
+  CuentasCorrientes,
+  type PagoSinIdentificar,
+} from "@/components/cuentas/CuentasCorrientes";
 import { cuentasCorrientes } from "@/lib/cuentas/cuenta-corriente";
 import {
   CONSUMIDOR_FINAL,
@@ -750,6 +758,45 @@ export function Importador({
       iniciales,
     ],
   );
+  // Pagos sin proveedor: los registrados con el nombre del banco y los débitos del banco sin
+  // registrar en los que el banco no dice a quién se pagó (cheques, transferencias de Macro).
+  const sinProveedor = useMemo(() => {
+    const delBanco = new Map<string, FilaConciliacion>();
+    const lista: PagoSinIdentificar[] = movimientos
+      .filter(
+        (m) =>
+          m.estado !== "observado" &&
+          !m.imputacion &&
+          ["pago_proveedor", "gasto", "cobro"].includes(m.tipo) &&
+          (/\bCCDO\b|MACRONLINE|TRANSF MINORISTA|^N\/D\b/i.test(
+            m.contraparte,
+          ) ||
+            (!!cuitCliente && m.cuitContraparte === cuitCliente)),
+      )
+      .map((m) => ({
+        id: m.id,
+        fecha: m.fecha,
+        importe: m.importe,
+        tipo: m.tipo,
+        descripcion: m.nota || m.contraparte,
+      }));
+    for (const f of conciliacion?.filas ?? []) {
+      if (f.estado !== "sin_registrar" || f.movimiento.importe >= 0) continue;
+      const s = sugerenciaDesdeBanco(f.movimiento, cuitCliente);
+      if (s.cuit || s.nombre) continue;
+      const id = `banco:${claveMovimiento(f.movimiento, f.cuenta)}`;
+      delBanco.set(id, f);
+      lista.push({
+        id,
+        fecha: f.movimiento.fecha,
+        importe: Math.abs(f.movimiento.importe),
+        tipo: "banco",
+        descripcion: f.movimiento.descripcion,
+      });
+    }
+    lista.sort((x, y) => x.fecha.localeCompare(y.fecha));
+    return { lista, delBanco };
+  }, [movimientos, conciliacion, cuitCliente]);
   const deducciones = useMemo(
     () => archivosDeducciones.flatMap((a) => a.resultado.deducciones),
     [archivosDeducciones],
@@ -1717,29 +1764,38 @@ export function Importador({
             clientes={ctasClientes}
             proveedores={ctasProveedores}
             fechaCorte={fechaCorte}
-            sinIdentificar={
-              esEstudio
-                ? movimientos
-                    .filter(
-                      (m) =>
-                        m.estado !== "observado" &&
-                        !m.imputacion &&
-                        ["pago_proveedor", "gasto", "cobro"].includes(m.tipo) &&
-                        (/\bCCDO\b|MACRONLINE|TRANSF MINORISTA|^N\/D\b/i.test(
-                          m.contraparte,
-                        ) ||
-                          (!!cuitCliente && m.cuitContraparte === cuitCliente)),
+            sinIdentificar={esEstudio ? sinProveedor.lista : []}
+            onIdentificar={(id, a) => {
+              const banco = sinProveedor.delBanco.get(id);
+              if (banco) {
+                // Débito del banco todavía sin registrar: se registra como pago a ese proveedor.
+                registrarDesdeBanco([
+                  {
+                    id: crypto.randomUUID(),
+                    origen: "banco",
+                    tipo: a === "propia" ? "gasto" : "pago_proveedor",
+                    fecha: banco.movimiento.fecha,
+                    importe: Math.abs(banco.movimiento.importe),
+                    medio: /AHORRO/i.test(
+                      resumenBanco?.cuentas.find(
+                        (c) => c.numero === banco.cuenta,
+                      )?.tipo ?? "",
                     )
-                    .map((m) => ({
-                      id: m.id,
-                      fecha: m.fecha,
-                      importe: m.importe,
-                      tipo: m.tipo,
-                      descripcion: m.nota || m.contraparte,
-                    }))
-                : []
-            }
-            onIdentificar={(id, a) =>
+                      ? "banco_ca"
+                      : "banco_cc",
+                    contraparte:
+                      a === "propia"
+                        ? "Transferencia entre cuentas propias"
+                        : a.nombre,
+                    cuitContraparte: a === "propia" ? "" : a.cuit,
+                    conFactura: a === "propia" ? false : undefined,
+                    imputacion: a === "propia" ? "1.1.01.006" : undefined,
+                    nota: banco.movimiento.descripcion,
+                    estado: "aprobado",
+                  },
+                ]);
+                return;
+              }
               actualizarMovimientos(
                 movimientos.map((m) =>
                   m.id !== id
@@ -1758,8 +1814,8 @@ export function Importador({
                           cuitContraparte: a.cuit,
                         },
                 ),
-              )
-            }
+              );
+            }}
             empresa={conexion?.empresa.razon_social}
             contacto={
               conexion && esEstudio

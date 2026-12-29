@@ -371,9 +371,10 @@ function SinIdentificar({
         Pagos del banco sin proveedor ({lista.length})
       </h3>
       <p className="mt-1 text-sm text-amber-900">
-        El banco no dice a quién se le transfirió, y se registraron con un
-        nombre que no es de ningún proveedor: por eso no descuentan deuda. Elegí
-        a qué proveedor corresponde cada uno.
+        Cheques y transferencias en los que el banco no dice a quién se le pagó:
+        los que no se registraron y los que quedaron con un nombre que no es de
+        ningún proveedor. Mientras tanto no descuentan deuda. Elegí a qué
+        proveedor corresponde cada uno.
       </p>
       <datalist id="proveedores-deuda">
         {opciones.map((p) => (
@@ -397,7 +398,11 @@ function SinIdentificar({
                 {pesos(m.importe)}
               </span>
               <span className="min-w-0 flex-1 truncate text-xs text-stone-500">
-                {m.tipo === "cobro" ? "Cobro · " : ""}
+                {m.tipo === "cobro"
+                  ? "Cobro · "
+                  : m.tipo === "banco"
+                    ? "Sin registrar · "
+                    : ""}
                 {m.descripcion}
               </span>
               <input
