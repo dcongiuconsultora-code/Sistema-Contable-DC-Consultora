@@ -37,7 +37,17 @@ export function SubirDdjj({
     const { leerDdjj } = await import("@/lib/ddjj/leer-ddjj");
     for (const a of archivos) {
       try {
-        const d = leerDdjj((await leerPdf(a)).map((l) => l.texto));
+        const lineas = (await leerPdf(a)).map((l) => l.texto);
+        if (!lineas.some((l) => l.trim())) {
+          nuevos.push({
+            archivo: a.name,
+            ok: false,
+            texto:
+              "Este PDF es una imagen, no tiene texto para leer (pasa cuando se guarda con «Imprimir → Microsoft Print to PDF»). Descargá el PDF original desde ARCA o SIFERE con el botón de descarga y subí ese.",
+          });
+          continue;
+        }
+        const d = leerDdjj(lineas);
         if (!d) {
           nuevos.push({
             archivo: a.name,
