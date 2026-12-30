@@ -32,7 +32,15 @@ export function ZonaDeducciones({
   archivos,
   onArchivos,
   archivosExternos,
-}: Props) {
+  texto,
+  filtro,
+}: Props & {
+  /** Qué archivos se suben acá, según el impuesto. */
+  texto?: string;
+  /** Muestra solo los archivos de este impuesto (los demás quedan guardados igual). */
+  filtro?: (a: ArchivoDeducciones) => boolean;
+}) {
+  const visibles = filtro ? archivos.filter(filtro) : archivos;
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -72,8 +80,8 @@ export function ZonaDeducciones({
       <div className="mb-3">
         <h2 className="font-semibold">Retenciones y percepciones</h2>
         <p className="text-sm text-stone-500">
-          Mis Retenciones de ARCA (.xls) y retenciones bancarias de IIBB de
-          SIFERE – SIRCREB (.txt). Podés subir varios.
+          {texto ??
+            "Mis Retenciones de ARCA (.xls) y retenciones bancarias de IIBB de SIFERE – SIRCREB (.txt). Podés subir varios."}
         </p>
       </div>
 
@@ -121,9 +129,9 @@ export function ZonaDeducciones({
         </p>
       )}
 
-      {archivos.length > 0 && (
+      {visibles.length > 0 && (
         <ul className="mt-3 divide-y divide-stone-100 text-sm">
-          {archivos.map((a) => (
+          {visibles.map((a) => (
             <li
               key={a.nombre}
               className="flex items-center justify-between gap-3 py-2"

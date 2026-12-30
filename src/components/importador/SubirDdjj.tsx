@@ -14,12 +14,32 @@ interface Resultado {
  * Subir las DDJJ presentadas (PDF): se reconoce cuál es y se carga sola en el mes o el
  * ejercicio que corresponde. Controla que el CUIT sea el de la empresa.
  */
+export type ApartadoDdjj = "iva" | "iibb" | "ganancias";
+
+const QUE_SE_LEE: Record<ApartadoDdjj, string> = {
+  iva: "DDJJ de IVA F.2051 o F.2002 y Libro IVA Digital F.2083, para controlar",
+  iibb: "Convenio Multilateral CM03, Jujuy F-232 o Salta F903",
+  ganancias: "Ganancias de sociedades F.713 o de personas humanas F.2711",
+};
+
+const APARTADO_DE: Record<DdjjLeida["tipo"], ApartadoDdjj> = {
+  iva: "iva",
+  "libro-iva": "iva",
+  iibb: "iibb",
+  "ganancias-pj": "ganancias",
+};
+
 export function SubirDdjj({
+  apartado,
+  nombreIibb = "Ingresos Brutos",
   cuitEmpresa,
   onLeida,
   ganancias,
   onBorrarGanancias,
 }: {
+  /** Qué DDJJ se aceptan acá: las de otro impuesto se rechazan y se dice dónde subirlas. */
+  apartado: ApartadoDdjj;
+  nombreIibb?: string;
   cuitEmpresa: string;
   /** Aplica la DDJJ leída; devuelve el texto de lo que se hizo. */
   onLeida: (d: DdjjLeida, archivo: string) => Promise<string>;
@@ -53,7 +73,21 @@ export function SubirDdjj({
             archivo: a.name,
             ok: false,
             texto:
-              "No la reconocí. Por ahora leo: IVA (F.2051/F.2002), Libro IVA Digital (F.2083), Ingresos Brutos Convenio Multilateral (CM03), Jujuy (F-232) y Salta (F903), y Ganancias sociedades (F.713) y personas humanas (F.2711).",
+              `No la reconocí. Acá se leen: ${QUE_SE_LEE[apartado]}.`,
+          });
+          continue;
+        }
+        if (APARTADO_DE[d.tipo] !== apartado) {
+          const donde =
+            APARTADO_DE[d.tipo] === "iva"
+              ? "IVA → Liquidación y DDJJ de IVA"
+              : APARTADO_DE[d.tipo] === "iibb"
+                ? nombreIibb
+                : "Ganancias";
+          nuevos.push({
+            archivo: a.name,
+            ok: false,
+            texto: `Es una DDJJ de otro impuesto: subila en Impuestos → ${donde}. No se cargó.`,
           });
           continue;
         }
@@ -83,7 +117,9 @@ export function SubirDdjj({
     setLeyendo(false);
   }
 
-  const anuales = Object.entries(ganancias).sort(([a], [b]) =>
+  const anuales = Object.entries(
+    apartado === "ganancias" ? ganancias : {},
+  ).sort(([a], [b]) =>
     b.localeCompare(a),
   );
 
@@ -91,14 +127,17 @@ export function SubirDdjj({
     <section className="mb-4 rounded-2xl border border-stone-200/80 bg-white p-5 text-sm shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-semibold">Declaraciones juradas presentadas</h3>
+          <h3 className="font-semibold">
+            {apartado === "iva"
+              ? "DDJJ de IVA presentadas"
+              : apartado === "iibb"
+                ? `DDJJ de ${nombreIibb} presentadas`
+                : "DDJJ de Ganancias presentadas"}
+          </h3>
           <p className="mt-1 max-w-3xl text-stone-600">
-            Subí el PDF de la DDJJ y se carga sola en el mes que corresponde,
-            con su asiento: IVA (F.2051), Libro IVA Digital (F.2083, para
-            controlar), Ingresos Brutos de Convenio Multilateral (CM03), Jujuy
-            (F-232) y Salta (F903), y Ganancias de sociedades (F.713) y de
-            personas humanas (F.2711). Lo presentado manda sobre lo que calcula
-            el sistema.
+            Subí el PDF ({QUE_SE_LEE[apartado]}) y se carga solo en el{" "}
+            {apartado === "ganancias" ? "ejercicio" : "mes"} que corresponde,
+            con su asiento. Lo presentado manda sobre lo que calcula el sistema.
           </p>
         </div>
       </div>

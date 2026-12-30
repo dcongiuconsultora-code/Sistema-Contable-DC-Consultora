@@ -2358,9 +2358,29 @@ export function Importador({
               pestana !== "compras" &&
               pestana !== "unidades" && (
                 <ZonaDeducciones
+                  key={apartado}
                   archivos={archivosDeducciones}
                   onArchivos={actualizarDeducciones}
                   archivosExternos={ejemplos?.deducciones}
+                  texto={
+                    apartado === "iibb"
+                      ? "Retenciones, percepciones y SIRCREB de Ingresos Brutos: los archivos de SIFERE (.txt), con la provincia de cada una. Podés subir varios."
+                      : apartado === "ganancias"
+                        ? "Mis Retenciones de ARCA (.xls) con las retenciones y percepciones de Ganancias. Si el mismo archivo trae IVA, cada una va a su impuesto sola."
+                        : "Mis Retenciones de ARCA (.xls) con las retenciones y percepciones de IVA. Si el mismo archivo trae Ganancias, cada una va a su impuesto sola."
+                  }
+                  filtro={(a) =>
+                    a.resultado.deducciones.length === 0 ||
+                    a.resultado.deducciones.some(
+                      (d) =>
+                        d.impuesto ===
+                        (apartado === "iibb"
+                          ? "IIBB"
+                          : apartado === "ganancias"
+                            ? "Ganancias"
+                            : "IVA"),
+                    )
+                  }
                 />
               )}
           </section>
@@ -2371,6 +2391,9 @@ export function Importador({
             pestana !== "compras" &&
             pestana !== "unidades" && (
               <SubirDdjj
+                key={apartado}
+                apartado={apartado}
+                nombreIibb={nombreIibb}
                 cuitEmpresa={empresaMono.cuit}
                 onLeida={aplicarDdjj}
                 ganancias={ganancias}
