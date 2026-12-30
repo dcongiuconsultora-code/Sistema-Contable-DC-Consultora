@@ -18,6 +18,7 @@ import {
 import { Inventarios } from "@/components/inventarios/Inventarios";
 import {
   type EntradaMenu,
+  type ItemMenu,
   MenuPrincipal,
 } from "@/components/importador/MenuPrincipal";
 import { BarraInferior } from "@/components/importador/BarraInferior";
@@ -97,7 +98,11 @@ import {
 import { TablaDeducciones } from "./TablaDeducciones";
 import { ZonaArchivo } from "./ZonaArchivo";
 import { type ArchivoDeducciones, ZonaDeducciones } from "./ZonaDeducciones";
-import { deduccionesIibb, deduccionesIva } from "@/lib/arca/retenciones";
+import {
+  type Deduccion,
+  deduccionesIibb,
+  deduccionesIva,
+} from "@/lib/arca/retenciones";
 import { compararImportacion } from "@/lib/arca/duplicados";
 import type { ResultadoImportacion } from "@/lib/arca/tipos";
 import {
@@ -248,7 +253,9 @@ type Pestana =
   | "compras"
   | "deducciones"
   | "liquidacion"
-  | "unidades";
+  | "unidades"
+  | "iibb"
+  | "ganancias";
 
 async function descargarEjemplo(nombre: string, tipo: string) {
   // El prototipo de un solo archivo trae los ejemplos embebidos en base64.
@@ -1157,12 +1164,9 @@ export function Importador({
       } else guardarIva(d.periodo, { ...g, libro: d.libro });
     }
     setPeriodoElegido(d.periodo);
-    setPestana("liquidacion");
+    setPestana(d.tipo === "iibb" ? "iibb" : "liquidacion");
     return resumenDdjj(d);
   };
-  const deduccionesPeriodo = periodo
-    ? deducciones.filter((d) => d.periodo === periodo).length
-    : 0;
 
   async function cargarEjemplos() {
     setMovimientos((actuales) =>
@@ -1195,6 +1199,19 @@ export function Importador({
     if (cargarEjemploAlInicio) cargarEjemplos();
   }, [cargarEjemploAlInicio]);
 
+  /** Apartado de Impuestos: IVA, Ingresos Brutos (o Convenio) o Ganancias. */
+  const apartado: "iva" | "iibb" | "ganancias" =
+    pestana === "iibb" ? "iibb" : pestana === "ganancias" ? "ganancias" : "iva";
+  const esConvenio =
+    empresaMono.iibb_regimen === "Convenio Multilateral" ||
+    (!empresaMono.iibb_regimen &&
+      (Object.values(iibbGuardadas).some((d) =>
+        d.origen?.includes("Convenio"),
+      ) ||
+        deducciones.some((d) => d.impuesto === "IIBB" && d.jurisdiccion)));
+  const nombreIibb = esConvenio ? "Convenio Multilateral" : "Ingresos Brutos";
+  const deduccionesDe = (i: Deduccion["impuesto"]) =>
+    deducciones.filter((d) => d.impuesto === i);
   const pestanas: [Pestana, string][] = esMono
     ? [
         ["ventas", `Ventas · facturas emitidas (${ventasPeriodo.length})`],
@@ -1203,8 +1220,8 @@ export function Importador({
     : [
         ["ventas", `Libro IVA Ventas (${ventasPeriodo.length})`],
         ["compras", `Libro IVA Compras (${comprasPeriodo.length})`],
-        ["deducciones", `Retenciones y percepciones (${deduccionesPeriodo})`],
-        ["liquidacion", "Liquidación IVA"],
+        ["deducciones", `Retenciones y percepciones de IVA`],
+        ["liquidacion", "Liquidación y DDJJ de IVA"],
         ...(unidades.unidades.length
           ? ([["unidades", "Unidades"]] as [Pestana, string][])
           : []),
@@ -1311,45 +1328,53 @@ export function Importador({
           ]
         : [
             [
-              "Ventas",
-              [
-                {
-                  texto: "Libro IVA Ventas (ARCA, a mano)",
-                  destino: { seccion: "arca", pestana: "ventas" },
-                },
-              ],
-            ],
-            [
-              "Compras",
-              [
-                {
-                  texto: "Libro IVA Compras (ARCA, a mano, ticket)",
-                  destino: { seccion: "arca", pestana: "compras" },
-                },
-              ],
-            ],
-            [
               "IVA",
               [
                 {
-                  texto: "Liquidación de IVA",
-                  destino: {
-                    seccion: "arca",
-                    pestana: "liquidacion",
-                  },
+                  texto: "Libro IVA Ventas (importar o cargar)",
+                  destino: { seccion: "arca", pestana: "ventas" },
+                },
+                {
+                  texto: "Libro IVA Compras (importar, cargar o ticket)",
+                  destino: { seccion: "arca", pestana: "compras" },
+                },
+                {
+                  texto: "Retenciones y percepciones de IVA",
+                  destino: { seccion: "arca", pestana: "deducciones" },
+                },
+                {
+                  texto: "Liquidación y DDJJ de IVA",
+                  destino: { seccion: "arca", pestana: "liquidacion" },
                 },
               ],
             ],
             [
-              "Retenciones y percepciones",
+              nombreIibb,
               [
                 {
-                  texto: "Retenciones, percepciones y SIRCREB",
-                  destino: {
-                    seccion: "arca",
-                    pestana: "deducciones",
-                  },
+                  texto: `DDJJ, retenciones y SIRCREB${esConvenio ? " (por provincia)" : ""}`,
+                  destino: { seccion: "arca", pestana: "iibb" },
                 },
+              ],
+            ],
+            [
+              "Ganancias",
+              [
+                {
+                  texto: "DDJJ, quebrantos y retenciones",
+                  destino: { seccion: "arca", pestana: "ganancias" },
+                },
+                ...(esEstudio
+                  ? [
+                      {
+                        texto: "Ajuste por inflación impositivo",
+                        destino: {
+                          seccion: "contabilidad",
+                          vista: "axi",
+                        },
+                      } as ItemMenu<Destino>,
+                    ]
+                  : []),
               ],
             ],
             [
@@ -1360,20 +1385,6 @@ export function Importador({
                   destino: { seccion: "planes" },
                 },
               ],
-            ],
-            [
-              "Ganancias",
-              esEstudio
-                ? [
-                    {
-                      texto: "Ajuste por inflación impositivo",
-                      destino: {
-                        seccion: "contabilidad",
-                        vista: "axi",
-                      },
-                    },
-                  ]
-                : [],
             ],
           ],
     },
@@ -2221,16 +2232,26 @@ export function Importador({
                   ? "Ventas"
                   : pestana === "compras"
                     ? "Compras"
-                    : "Importar desde ARCA"}
+                    : apartado === "iibb"
+                      ? nombreIibb
+                      : apartado === "ganancias"
+                        ? "Ganancias"
+                        : "IVA"}
             </h1>
             <p className="mt-1 max-w-3xl text-stone-600">
-              {!esMono && pestana === "ventas"
-                ? "Las facturas que emitió la empresa: se importan de ARCA (Mis Comprobantes emitidos) o se cargan a mano las que todavía no aparecen. Con ellas se arma el Libro IVA Ventas."
-                : !esMono && pestana === "compras"
-                  ? "Las facturas y tickets de compras y gastos: se importan de ARCA (Mis Comprobantes recibidos), se cargan a mano o se suben en foto o PDF. Con ellas se arma el Libro IVA Compras."
-                  : esMono
-                    ? "Descargá de ARCA (Mis Comprobantes) las facturas emitidas y las recibidas y subilas acá: se arma el listado de ventas y de compras, y la facturación de 12 meses para controlar la categoría."
-                    : "Descargá de ARCA los comprobantes emitidos y recibidos y las retenciones del cliente, y subilos acá. Se arman solos los libros de IVA, el resumen de retenciones y percepciones y la liquidación del período."}
+              {!esMono && apartado === "iibb"
+                ? esConvenio
+                  ? "Subí el PDF de la DDJJ de Convenio Multilateral (CM03) y se carga sola, con lo determinado por provincia. Las retenciones, percepciones y SIRCREB (archivos de SIFERE o de Mis Retenciones) se suben acá y se descuentan."
+                  : "Subí el PDF de la DDJJ de Ingresos Brutos de la provincia y se carga sola. Las retenciones, percepciones y SIRCREB se suben acá y se descuentan."
+                : !esMono && apartado === "ganancias"
+                  ? "Subí el PDF de la DDJJ de Ganancias (F.713 sociedades o F.2711 personas humanas) y los archivos de retenciones y percepciones de Ganancias (Mis Retenciones). Acá se ven los quebrantos de años anteriores."
+                  : !esMono && pestana === "ventas"
+                    ? "Las facturas que emitió la empresa: se importan de ARCA (Mis Comprobantes emitidos) o se cargan a mano las que todavía no aparecen. Con ellas se arma el Libro IVA Ventas."
+                    : !esMono && pestana === "compras"
+                      ? "Las facturas y tickets de compras y gastos: se importan de ARCA (Mis Comprobantes recibidos), se cargan a mano o se suben en foto o PDF. Con ellas se arma el Libro IVA Compras."
+                      : esMono
+                        ? "Descargá de ARCA (Mis Comprobantes) las facturas emitidas y las recibidas y subilas acá: se arma el listado de ventas y de compras, y la facturación de 12 meses para controlar la categoría."
+                        : "Subí las retenciones y percepciones de IVA (Mis Retenciones) y el PDF de la DDJJ de IVA (F.2051) o del Libro IVA Digital: se arma la liquidación del mes y se controla contra lo presentado."}
               {conexion
                 ? " Lo que subas queda guardado; si subís dos veces el mismo archivo, no se duplica."
                 : " En el prototipo los archivos se leen en tu navegador y no se guardan."}
@@ -2304,54 +2325,65 @@ export function Importador({
 
           <section
             id="zonas-arca"
-            className={`grid gap-4 ${esMono ? "lg:grid-cols-2" : "lg:grid-cols-3"}`}
+            className={`grid gap-4 ${esMono ? "lg:grid-cols-2" : apartado === "iva" && (pestana === "ventas" || pestana === "compras") ? "lg:grid-cols-2" : ""}`}
           >
             {avisoImportacion && (
               <p className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-900 lg:col-span-full">
                 ✓ {avisoImportacion}
               </p>
             )}
-            <ZonaArchivo
-              operacion="ventas"
-              resultado={ventas}
-              onResultado={importarComprobantes("ventas")}
-              archivoExterno={ejemplos?.ventas}
-            />
-            <ZonaArchivo
-              operacion="compras"
-              resultado={compras}
-              onResultado={importarComprobantes("compras")}
-              archivoExterno={ejemplos?.compras}
-            />
-            {!esMono && (
-              <ZonaDeducciones
-                archivos={archivosDeducciones}
-                onArchivos={actualizarDeducciones}
-                archivosExternos={ejemplos?.deducciones}
+            {(esMono || pestana === "ventas") && (
+              <ZonaArchivo
+                operacion="ventas"
+                resultado={ventas}
+                onResultado={importarComprobantes("ventas")}
+                archivoExterno={ejemplos?.ventas}
               />
             )}
+            {(esMono || pestana === "compras") && (
+              <ZonaArchivo
+                operacion="compras"
+                resultado={compras}
+                onResultado={importarComprobantes("compras")}
+                archivoExterno={ejemplos?.compras}
+              />
+            )}
+            {!esMono &&
+              pestana !== "ventas" &&
+              pestana !== "compras" &&
+              pestana !== "unidades" && (
+                <ZonaDeducciones
+                  archivos={archivosDeducciones}
+                  onArchivos={actualizarDeducciones}
+                  archivosExternos={ejemplos?.deducciones}
+                />
+              )}
           </section>
 
-          {!esMono && esEstudio && (
-            <SubirDdjj
-              cuitEmpresa={empresaMono.cuit}
-              onLeida={aplicarDdjj}
-              ganancias={ganancias}
-              onBorrarGanancias={(cierre) => {
-                setGanancias((g) => {
-                  const n = { ...g };
-                  delete n[cierre];
-                  return n;
-                });
-                if (repo && empresaId)
-                  guardar(() =>
-                    repo.borrarDeclaracion(empresaId, "ganancias", cierre),
-                  );
-              }}
-            />
-          )}
+          {!esMono &&
+            esEstudio &&
+            pestana !== "ventas" &&
+            pestana !== "compras" &&
+            pestana !== "unidades" && (
+              <SubirDdjj
+                cuitEmpresa={empresaMono.cuit}
+                onLeida={aplicarDdjj}
+                ganancias={ganancias}
+                onBorrarGanancias={(cierre) => {
+                  setGanancias((g) => {
+                    const n = { ...g };
+                    delete n[cierre];
+                    return n;
+                  });
+                  if (repo && empresaId)
+                    guardar(() =>
+                      repo.borrarDeclaracion(empresaId, "ganancias", cierre),
+                    );
+                }}
+              />
+            )}
 
-          {!esMono && esEstudio && (
+          {!esMono && esEstudio && apartado === "ganancias" && (
             <PanelQuebrantos
               ganancias={ganancias}
               manuales={quebrantosManuales}
@@ -2383,7 +2415,10 @@ export function Importador({
           {periodo && (
             <section className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap gap-1 rounded-lg bg-stone-200/70 p-1">
+                <div
+                  hidden={!esMono && apartado !== "iva"}
+                  className="flex flex-wrap gap-1 rounded-lg bg-stone-200/70 p-1"
+                >
                   {pestanas.map(([id, texto]) => (
                     <button
                       key={id}
@@ -2515,7 +2550,10 @@ export function Importador({
                 </>
               )}
               {pestana === "deducciones" && !esMono && (
-                <TablaDeducciones deducciones={deducciones} periodo={periodo} />
+                <TablaDeducciones
+                  deducciones={deduccionesDe("IVA")}
+                  periodo={periodo}
+                />
               )}
               {pestana === "unidades" && (
                 <AsignacionUnidades
@@ -2567,15 +2605,18 @@ export function Importador({
                   }}
                 />
               )}
-              {pestana === "liquidacion" && !esMono && periodo && (
-                <div className="mt-4 space-y-4">
-                  {esEstudio && !iibbGuardadas[periodo]?.jurisdicciones && (
-                    <SubirDdjj
-                      cuitEmpresa={empresaMono.cuit}
-                      onLeida={aplicarDdjj}
-                      ganancias={ganancias}
-                    />
-                  )}
+              {pestana === "ganancias" && !esMono && (
+                <TablaDeducciones
+                  deducciones={deduccionesDe("Ganancias")}
+                  periodo={periodo}
+                />
+              )}
+              {pestana === "iibb" && !esMono && periodo && (
+                <div className="space-y-4">
+                  <TablaDeducciones
+                    deducciones={deduccionesDe("IIBB")}
+                    periodo={periodo}
+                  />
                   <PanelIibb
                     key={periodo}
                     periodo={periodo}
