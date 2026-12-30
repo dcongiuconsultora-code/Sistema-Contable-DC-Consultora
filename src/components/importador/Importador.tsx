@@ -2568,7 +2568,14 @@ export function Importador({
                 />
               )}
               {pestana === "liquidacion" && !esMono && periodo && (
-                <div className="mt-4">
+                <div className="mt-4 space-y-4">
+                  {esEstudio && !iibbGuardadas[periodo]?.jurisdicciones && (
+                    <SubirDdjj
+                      cuitEmpresa={empresaMono.cuit}
+                      onLeida={aplicarDdjj}
+                      ganancias={ganancias}
+                    />
+                  )}
                   <PanelIibb
                     key={periodo}
                     periodo={periodo}
