@@ -337,6 +337,11 @@ export function Importador({
       condicion_iva: "Responsable inscripto",
     },
   );
+  // Si se edita la ficha del cliente (por ejemplo, el régimen de Ingresos Brutos), se toma al momento.
+  const empresaConexion = conexion?.empresa;
+  useEffect(() => {
+    if (empresaConexion) setEmpresaMono(empresaConexion);
+  }, [empresaConexion]);
   const esMono = esMonotributo(empresaMono.condicion_iva);
   const [acreditaciones, setAcreditaciones] = useState<
     { fecha: string; importe: number }[]
