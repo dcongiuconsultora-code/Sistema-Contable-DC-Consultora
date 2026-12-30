@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { asientoCompra, generarDiario } from "./diario";
-import { proveedoresDeCompras, sugerirCuenta } from "./cuentas-proveedor";
+import {
+  grupoDe,
+  proveedoresDeCompras,
+  sugerirCuenta,
+} from "./cuentas-proveedor";
 
 const compra = (cuit: string, nombre: string, neto: number) =>
   ({
@@ -62,7 +66,8 @@ describe("cuenta de gasto de cada proveedor", () => {
       compra("30000000002", "EDESA S.A.", 50),
       "5.3.01.009",
     );
-    expect(luz.lineas.at(-1)?.cuenta).toBe("2.1.01.001");
+    // Los servicios no son proveedores de mercadería: van a Acreedores comerciales varios.
+    expect(luz.lineas.at(-1)?.cuenta).toBe("2.1.01.006");
 
     // Sin asignar la cuenta, alcanza con que se le hayan pagado honorarios.
     const { generarDiario } = await import("./diario");
@@ -173,5 +178,33 @@ describe("honorarios de directores", () => {
     expect(saldo("2.1.06.002")).toBe(0);
     expect(saldo("2.1.07.006")).toBe(0);
     expect(saldo("2.1.01.001")).toBe(0);
+  });
+});
+
+describe("bancos, seguros y gastos que no son proveedores", () => {
+  it("sugiere seguros y banco, y agrupa cada uno en su lista", () => {
+    expect(
+      sugerirCuenta("30000000005", "LA MERCANTIL ANDINA CIA ARG DE SEG", []),
+    ).toBe("5.3.01.015");
+    expect(sugerirCuenta("30000000006", "BANCO DEMO SA", [])).toBe("banco");
+    expect(
+      sugerirCuenta("30000000007", "CONSEJO PROFESIONAL DE CS ECONOMICAS", []),
+    ).toBe("5.3.01.028");
+    expect(grupoDe(undefined)).toBe("proveedor");
+    expect(grupoDe("5.1.01.005")).toBe("proveedor");
+    expect(grupoDe("5.3.01.015")).toBe("gastos");
+    expect(grupoDe("5.3.01.005")).toBe("honorarios");
+    expect(grupoDe("banco")).toBe("banco");
+  });
+
+  it("la factura del banco no se contabiliza: ya la registró el resumen", () => {
+    const d = generarDiario({
+      ventas: [],
+      compras: [compra("30000000006", "BANCO DEMO SA", 1000)],
+      movimientos: [],
+      banco: [],
+      cuentasProveedor: { "30000000006": "banco" },
+    });
+    expect(d).toEqual([]);
   });
 });

@@ -23,6 +23,8 @@ export interface PagoSinIdentificar {
 interface Props {
   /** Cuentas de los que facturan honorarios (se muestran aparte de los proveedores). */
   honorarios?: CuentaCorriente[];
+  /** Gastos y servicios (luz, seguros, Consejo Profesional…), aparte de los proveedores. */
+  gastos?: CuentaCorriente[];
   /** Pagos del banco registrados sin el proveedor real (el banco no dice a quién se pagó). */
   sinIdentificar?: PagoSinIdentificar[];
   onIdentificar?: (
@@ -148,7 +150,7 @@ function Consultar({
 }
 
 /** Pestañas: los honorarios (profesionales y de directores) van aparte de los proveedores. */
-type Pestana = Lado | "honorarios";
+type Pestana = Lado | "honorarios" | "gastos";
 
 const TEXTOS: Record<
   Pestana,
@@ -177,6 +179,13 @@ const TEXTOS: Record<
   honorarios: {
     titulo: "Honorarios",
     total: "Honorarios a pagar",
+    cargo: "Facturado",
+    abono: "Pagado",
+    aFavor: "Pagado de más",
+  },
+  gastos: {
+    titulo: "Gastos y servicios",
+    total: "A pagar",
     cargo: "Facturado",
     abono: "Pagado",
     aFavor: "Pagado de más",
@@ -488,6 +497,7 @@ export function CuentasCorrientes({
   sinIdentificar = [],
   onIdentificar,
   honorarios = [],
+  gastos = [],
 }: Props) {
   const [pestana, setLado] = useState<Pestana>("cliente");
   const lado: Lado = pestana === "cliente" ? "cliente" : "proveedor";
@@ -497,6 +507,7 @@ export function CuentasCorrientes({
     cliente: clientes,
     proveedor: proveedores,
     honorarios,
+    gastos,
   };
   const cuentas = listas[pestana];
   const t = TEXTOS[pestana];
@@ -521,6 +532,7 @@ export function CuentasCorrientes({
               "cliente",
               "proveedor",
               ...(honorarios.length ? ["honorarios"] : []),
+              ...(gastos.length ? ["gastos"] : []),
             ] as Pestana[]
           ).map((l) => (
             <button
@@ -591,6 +603,17 @@ export function CuentasCorrientes({
         ))}
       </section>
 
+      {pestana === "gastos" && (
+        <p className="rounded-xl border border-stone-200 bg-white p-3 text-sm text-stone-600">
+          Los que facturan gastos y servicios (luz, gas, teléfono, seguros,
+          Consejo Profesional…): no son proveedores de mercadería. La factura va
+          al gasto contra Acreedores comerciales varios y el pago la cancela. Se
+          definen en Impuestos → Libro IVA Compras → «Cuenta de cada proveedor»,
+          eligiendo la cuenta de gasto. Los bancos no aparecen: sus comisiones
+          ya las registra el resumen bancario.
+        </p>
+      )}
+
       {pestana === "honorarios" && (
         <p className="rounded-xl border border-stone-200 bg-white p-3 text-sm text-stone-600">
           Profesionales y directores que facturan honorarios: no son
@@ -601,7 +624,7 @@ export function CuentasCorrientes({
         </p>
       )}
 
-      {pestana !== "honorarios" &&
+      {(pestana === "cliente" || pestana === "proveedor") &&
         onIdentificar &&
         (() => {
           const deEste = sinIdentificar.filter(
@@ -612,7 +635,11 @@ export function CuentasCorrientes({
               key={pestana}
               lado={lado}
               lista={deEste}
-              proveedores={pestana === "cliente" ? clientes : proveedores}
+              proveedores={
+                pestana === "cliente"
+                  ? clientes
+                  : [...proveedores, ...honorarios, ...gastos]
+              }
               onIdentificar={onIdentificar}
             />
           ) : null;

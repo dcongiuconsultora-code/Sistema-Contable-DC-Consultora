@@ -9,6 +9,7 @@ export type CuentasProveedor = Record<string, string>;
 
 /** [patrón del nombre, cuenta]: sugerencias por el nombre del proveedor. */
 const POR_NOMBRE: [RegExp, string][] = [
+  [/\bCONSEJO PROFESIONAL\b|\bC\.?P\.?C\.?E\b/i, "5.3.01.028"],
   [
     /\b(EDESA|EDET|EJESA|EDEMSA|EDENOR|EDESUR|EPEC|ENERGIA|ELECTRICIDAD|ELECTRIC)\b/i,
     "5.3.01.009",
@@ -27,7 +28,7 @@ const POR_NOMBRE: [RegExp, string][] = [
     "5.3.01.018",
   ],
   [
-    /\b(SEGUROS?|ASEGURADORA|LA SEGUNDA|SANCOR|FEDERACION PATRONAL|LA CAJA|MAPFRE|RIVADAVIA)\b/i,
+    /\b(SEGUROS?|ASEGURADORA|LA SEGUNDA|SANCOR|FEDERACION PATRONAL|LA CAJA|MAPFRE|RIVADAVIA|MERCANTIL ANDINA|SAN CRISTOBAL|ZURICH|ALLIANZ|PREVENCION ART|ART)\b/i,
     "5.3.01.015",
   ],
   [/\b(GOOGLE|MICROSOFT|ADOBE|SOFTWARE|SISTEMAS)\b/i, "5.3.01.014"],
@@ -39,7 +40,8 @@ const POR_NOMBRE: [RegExp, string][] = [
   [/\b(PUBLICIDAD|FACEBOOK|META PLATFORMS)\b/i, "5.2.01.004"],
   [/\b(LIMPIEZA)\b/i, "5.3.01.017"],
   [/\b(LIBRERIA|PAPELERA)\b/i, "5.3.01.013"],
-  [/\b(BANCO|BBVA|SANTANDER|GALICIA|MACRO)\b/i, "5.3.01.024"],
+  // Las comisiones del banco ya las registra el resumen bancario: la factura no se contabiliza.
+  [/\b(BANCO|BBVA|SANTANDER|GALICIA|MACRO|BCO)\b/i, "banco"],
 ];
 
 /**
@@ -135,7 +137,37 @@ export function deudaDe(cuentaGasto: string | undefined) {
     ? HONORARIOS_A_PAGAR
     : cuentaGasto === HONORARIOS_DIRECTORES
       ? DIRECTORES_A_PAGAR
-      : null;
+      : esGasto(cuentaGasto)
+        ? ACREEDORES_VARIOS
+        : null;
+}
+
+/** Gastos y servicios (luz, seguros, Consejo Profesional...): no son compras de mercadería. */
+function esGasto(cuenta: string | undefined) {
+  return !!cuenta && /^5\.[2345]\./.test(cuenta);
+}
+
+/** Certificación del balance y legalizaciones del Consejo Profesional. */
+export const CUENTA_CERTIFICACIONES = "5.3.01.028";
+/** Deuda con los que facturan gastos y servicios (no son proveedores de mercadería). */
+export const ACREEDORES_VARIOS = "2.1.01.006";
+/** La factura ya está registrada por el resumen del banco (comisiones e IVA): no se contabiliza. */
+export const YA_EN_BANCO = "banco";
+
+export function textoCuenta(codigo: string, nombre: (c: string) => string) {
+  return codigo === YA_EN_BANCO
+    ? "banco · Ya registrado desde el banco (la factura no se contabiliza)"
+    : `${codigo} ${nombre(codigo)}`;
+}
+
+/** En qué lista va cada uno que factura: proveedores, honorarios, gastos y servicios o ninguna. */
+export function grupoDe(
+  cuenta: string | undefined,
+): "proveedor" | "honorarios" | "gastos" | "banco" {
+  if (cuenta === YA_EN_BANCO) return "banco";
+  if (esHonorario(cuenta)) return "honorarios";
+  if (esGasto(cuenta)) return "gastos";
+  return "proveedor";
 }
 
 /** Honorarios de directores (socios que cobran honorarios por su función). */

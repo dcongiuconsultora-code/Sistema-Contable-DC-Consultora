@@ -5,6 +5,7 @@ import type { Movimiento } from "@/lib/movimientos/tipos";
 import { nombreCuenta } from "@/lib/plan/plan";
 import {
   HONORARIOS_A_PAGAR,
+  YA_EN_BANCO,
   cuentasEfectivas,
   deudaDe,
 } from "./cuentas-proveedor";
@@ -184,6 +185,7 @@ export function generarDiario(f: FuentesDiario): Asiento[] {
     const lineas = generarAsiento(m);
     const deuda =
       (m.tipo === "pago_proveedor" ||
+        (m.tipo === "gasto" && m.conFactura) ||
         (m.tipo === "honorarios" && m.conFactura !== false)) &&
       !m.imputacion
         ? deudaDe(cuentas[m.cuitContraparte])
@@ -206,11 +208,14 @@ export function generarDiario(f: FuentesDiario): Asiento[] {
       ...asientoVenta(c),
       unidad: unidadDeVenta(c, cfg),
     })),
-    ...f.compras.map((c) => ({
-      ...asientoCompra(c, cuentas[c.cuitContraparte]),
-      unidad: unidadDeCompra(c, cfg),
-      reparto: repartoDeCompra(c, cfg),
-    })),
+    // Las facturas del banco no se contabilizan: el resumen bancario ya registró comisiones e IVA.
+    ...f.compras
+      .filter((c) => cuentas[c.cuitContraparte] !== YA_EN_BANCO)
+      .map((c) => ({
+        ...asientoCompra(c, cuentas[c.cuitContraparte]),
+        unidad: unidadDeCompra(c, cfg),
+        reparto: repartoDeCompra(c, cfg),
+      })),
     ...f.movimientos
       .filter((m) => m.estado !== "observado")
       .map((m) => ({

@@ -3,6 +3,7 @@
 import {
   cuentasEfectivas,
   esHonorario,
+  grupoDe,
 } from "@/lib/contabilidad/cuentas-proveedor";
 import { Mensajes } from "@/components/mensajes/Mensajes";
 import { Marca } from "@/components/Marca";
@@ -722,14 +723,20 @@ export function Importador({
     [compras, ticketsPendientes, movimientos, fechaCorte],
   );
   // Los que facturan honorarios (profesionales, directores) se muestran aparte de los proveedores.
-  const { ctasSoloProveedores, ctasHonorarios } = useMemo(() => {
-    const efectivas = cuentasEfectivas(cuentasProv, movimientos);
-    const honorario = (c: { cuit: string }) => esHonorario(efectivas[c.cuit]);
-    return {
-      ctasSoloProveedores: ctasProveedores.filter((c) => !honorario(c)),
-      ctasHonorarios: ctasProveedores.filter(honorario),
-    };
-  }, [ctasProveedores, cuentasProv, movimientos]);
+  // Los gastos y servicios (luz, seguros, Consejo...) también aparte; los bancos no van en ninguna
+  // lista: sus comisiones ya las registra el resumen bancario.
+  const { ctasSoloProveedores, ctasHonorarios, ctasGastos, esDeHonorarios } =
+    useMemo(() => {
+      const efectivas = cuentasEfectivas(cuentasProv, movimientos);
+      const de = (g: ReturnType<typeof grupoDe>) => (c: { cuit: string }) =>
+        grupoDe(efectivas[c.cuit]) === g;
+      return {
+        ctasSoloProveedores: ctasProveedores.filter(de("proveedor")),
+        ctasHonorarios: ctasProveedores.filter(de("honorarios")),
+        ctasGastos: ctasProveedores.filter(de("gastos")),
+        esDeHonorarios: (cuit: string) => esHonorario(efectivas[cuit]),
+      };
+    }, [ctasProveedores, cuentasProv, movimientos]);
   // Clientes y proveedores por CUIT, para reconocerlos en el resumen del banco.
   const conocidos = useMemo(() => {
     const porCuit = (comprobantes: Comprobante[]) =>
@@ -1814,6 +1821,7 @@ export function Importador({
             clientes={ctasClientes}
             proveedores={ctasSoloProveedores}
             honorarios={ctasHonorarios}
+            gastos={ctasGastos}
             fechaCorte={fechaCorte}
             sinIdentificar={esEstudio ? sinProveedor.lista : []}
             onIdentificar={(id, a) => {
@@ -1904,7 +1912,7 @@ export function Importador({
                 tipo:
                   cuenta.lado === "cliente"
                     ? "cobro"
-                    : ctasHonorarios.some((h) => h.clave === cuenta.clave)
+                    : esDeHonorarios(cuenta.cuit)
                       ? "honorarios"
                       : "pago_proveedor",
                 contraparte: cuenta.nombre,

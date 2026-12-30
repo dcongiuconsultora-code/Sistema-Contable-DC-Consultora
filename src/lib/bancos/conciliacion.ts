@@ -309,6 +309,9 @@ export function sugerenciaDesdeBanco(
   const cuit = ordenante || encontrado === propio ? "" : encontrado;
   // "PAGO DE CHEQUE DE CAMARA": el banco no dice a quién se le dio el cheque.
   if (/\bCHEQUE|\bCHQ\b/i.test(m.descripcion)) return { cuit, nombre: "" };
+  // Débito automático de un servicio o seguro: el banco tampoco dice de quién.
+  if (/PAG(O|\.)\s*SERV|DEB(ITO)?\.?\s*AUT(OMATICO)?\b|DBCTA/i.test(m.descripcion))
+    return { cuit, nombre: "" };
   const nombre = m.descripcion
     .replace(/^(ING\s+)?(TRANSF|TRF|TEF DATANET PR|CREDIN)[:\s]*/i, "")
     .replace(/^(MO\s+)?CCDO\s+(DIST|MISMO)\s+T\b\s*-?\s*/i, "")

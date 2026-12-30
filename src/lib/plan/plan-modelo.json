@@ -2440,6 +2440,14 @@
     "naturaleza": "Deudora"
   },
   {
+    "codigo": "5.3.01.028",
+    "nombre": "Certificaciones y legalizaciones (Consejo Profesional)",
+    "imputable": true,
+    "tipo": "RESULTADO_NEGATIVO",
+    "rubro": "Gastos de Administración",
+    "naturaleza": "Deudora"
+  },
+  {
     "codigo": "5.4",
     "nombre": "RESULTADOS FINANCIEROS Y POR TENENCIA (negativos)",
     "imputable": false,

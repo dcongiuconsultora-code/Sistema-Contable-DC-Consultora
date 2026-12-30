@@ -4,7 +4,9 @@ import { useMemo, useState } from "react";
 import type { Comprobante } from "@/lib/arca/tipos";
 import {
   type CuentasProveedor,
+  YA_EN_BANCO,
   proveedoresDeCompras,
+  textoCuenta,
 } from "@/lib/contabilidad/cuentas-proveedor";
 import { cuitConGuiones, pesos } from "@/lib/formato";
 import type { Movimiento } from "@/lib/movimientos/tipos";
@@ -123,6 +125,7 @@ export function CuentasProveedores({
       </div>
       {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
       <datalist id="cuentas-proveedor">
+        <option value={textoCuenta(YA_EN_BANCO, nombreCuenta)} />
         {OPCIONES.map((c) => (
           <option key={c.codigo} value={etiquetaCuenta(c)} />
         ))}
@@ -159,14 +162,17 @@ export function CuentasProveedores({
                       list="cuentas-proveedor"
                       key={p.cuenta ?? "ninguna"}
                       defaultValue={
-                        p.cuenta ? `${p.cuenta} ${nombreCuenta(p.cuenta)}` : ""
+                        p.cuenta ? textoCuenta(p.cuenta, nombreCuenta) : ""
                       }
                       placeholder={`${POR_DEFECTO} Compras de mercaderías`}
                       onChange={(e) => {
                         const texto = e.target.value.trim();
                         const codigo = texto.split(/\s+/)[0];
                         if (!texto) guardar({ [p.cuit]: null });
-                        else if (OPCIONES.some((c) => c.codigo === codigo))
+                        else if (
+                          codigo === YA_EN_BANCO ||
+                          OPCIONES.some((c) => c.codigo === codigo)
+                        )
                           guardar({ [p.cuit]: codigo });
                       }}
                       className="w-full min-w-64 rounded-md border border-stone-300 px-2 py-1 text-sm"
@@ -174,7 +180,7 @@ export function CuentasProveedores({
                   ) : (
                     <span>
                       {p.cuenta
-                        ? `${p.cuenta} ${nombreCuenta(p.cuenta)}`
+                        ? textoCuenta(p.cuenta, nombreCuenta)
                         : "Compras de mercaderías"}
                     </span>
                   )}
@@ -186,7 +192,7 @@ export function CuentasProveedores({
                   )}
                   {!p.cuenta && p.sugerida && (
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-sky-800">
-                      Sugerida: {p.sugerida} {nombreCuenta(p.sugerida)}
+                      Sugerida: {textoCuenta(p.sugerida, nombreCuenta)}
                       {puedeEditar && (
                         <button
                           type="button"
