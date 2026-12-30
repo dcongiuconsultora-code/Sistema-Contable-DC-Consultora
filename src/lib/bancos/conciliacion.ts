@@ -209,17 +209,38 @@ export function conciliarResumen(
 
   const filas: FilaConciliacion[] = todos.map(({ m, cuenta }) => {
     const delCliente = cruces.get(m);
-    const clasificacion = clasificarMovimiento(m);
+    let clasificacion = clasificarMovimiento(m);
     const sugerencia = delCliente
       ? undefined
       : sugerir(m, cuenta, clasificacion.automatica);
-    const estado: EstadoConciliacion = delCliente
+    let estado: EstadoConciliacion = delCliente
       ? "conciliado"
       : sugerencia
         ? "sugerido"
         : clasificacion.automatica
           ? "automatico"
           : "sin_registrar";
+    // Una transferencia recibida de una empresa (o una grande) que no es de un cliente conocido no
+    // se da por cobrada sola: hay que ver de qué cliente es (puede pagar otra empresa por él).
+    if (
+      estado === "automatico" &&
+      m.importe > 0 &&
+      clasificacion.cuenta === "1.1.03.001"
+    ) {
+      const { cuit } = sugerenciaDesdeBanco(m, resumen.cuit);
+      if (
+        cuit &&
+        !conocidos.clientes.has(cuit) &&
+        (/^3[034]/.test(cuit) || m.importe >= 500000)
+      ) {
+        estado = "sin_registrar";
+        clasificacion = {
+          ...clasificacion,
+          concepto: "Transferencia recibida: ¿de qué cliente es?",
+          automatica: false,
+        };
+      }
+    }
     return {
       movimiento: m,
       cuenta,

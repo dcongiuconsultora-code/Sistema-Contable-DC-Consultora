@@ -797,16 +797,18 @@ export function Importador({
         descripcion: m.nota || m.contraparte,
       }));
     for (const f of conciliacion?.filas ?? []) {
-      if (f.estado !== "sin_registrar" || f.movimiento.importe >= 0) continue;
+      if (f.estado !== "sin_registrar") continue;
+      const entra = f.movimiento.importe > 0;
       const s = sugerenciaDesdeBanco(f.movimiento, cuitCliente);
-      if (s.cuit || s.nombre) continue;
+      // Cobros: los de empresas que no son clientes conocidos. Pagos: los que no dicen a quién.
+      if (entra ? !s.cuit : s.cuit || s.nombre) continue;
       const id = `banco:${claveMovimiento(f.movimiento, f.cuenta)}`;
       delBanco.set(id, f);
       lista.push({
         id,
         fecha: f.movimiento.fecha,
         importe: Math.abs(f.movimiento.importe),
-        tipo: "banco",
+        tipo: entra ? "banco_cobro" : "banco",
         descripcion: f.movimiento.descripcion,
       });
     }
@@ -1824,7 +1826,14 @@ export function Importador({
                   {
                     id: crypto.randomUUID(),
                     origen: "banco",
-                    tipo: a === "propia" ? "gasto" : "pago_proveedor",
+                    // Lo que entra es un cobro (o, entre cuentas propias, contra la otra cuenta).
+                    tipo:
+                      banco.movimiento.importe > 0
+                        ? "cobro"
+                        : a === "propia"
+                          ? "gasto"
+                          : "pago_proveedor",
+                    retenciones: banco.movimiento.importe > 0 ? [] : undefined,
                     fecha: banco.movimiento.fecha,
                     importe: Math.abs(banco.movimiento.importe),
                     medio: /AHORRO/i.test(

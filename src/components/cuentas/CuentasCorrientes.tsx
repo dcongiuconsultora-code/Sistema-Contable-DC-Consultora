@@ -362,7 +362,9 @@ function SinIdentificar({
   lista,
   proveedores,
   onIdentificar,
+  lado = "proveedor",
 }: {
+  lado?: Lado;
   lista: PagoSinIdentificar[];
   proveedores: CuentaCorriente[];
   onIdentificar: NonNullable<Props["onIdentificar"]>;
@@ -380,14 +382,25 @@ function SinIdentificar({
   return (
     <section className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 shadow-sm">
       <h3 className="font-semibold text-amber-950">
-        Pagos del banco sin proveedor ({lista.length})
+        {lado === "cliente"
+          ? `Cobros del banco sin cliente (${lista.length})`
+          : `Pagos del banco sin proveedor (${lista.length})`}
       </h3>
-      <p className="mt-1 text-sm text-amber-900">
-        Cheques y transferencias en los que el banco no dice a quién se le pagó:
-        los que no se registraron y los que quedaron con un nombre que no es de
-        ningún proveedor. Mientras tanto no descuentan deuda. Elegí a qué
-        proveedor corresponde cada uno.
-      </p>
+      {lado === "cliente" ? (
+        <p className="mt-1 text-sm text-amber-900">
+          Transferencias y cheques recibidos de empresas que no son clientes
+          conocidos (a veces paga otra empresa por el cliente). Mientras no se
+          asignen, no descuentan lo que deben los clientes. Elegí de qué cliente
+          es cada uno: la lista muestra lo que debe cada uno.
+        </p>
+      ) : (
+        <p className="mt-1 text-sm text-amber-900">
+          Cheques y transferencias en los que el banco no dice a quién se le
+          pagó: los que no se registraron y los que quedaron con un nombre que
+          no es de ningún proveedor. Mientras tanto no descuentan deuda. Elegí a
+          qué proveedor corresponde cada uno.
+        </p>
+      )}
       <datalist id="proveedores-deuda">
         {opciones.map((p) => (
           <option
@@ -412,7 +425,7 @@ function SinIdentificar({
               <span className="min-w-0 flex-1 truncate text-xs text-stone-500">
                 {m.tipo === "cobro"
                   ? "Cobro · "
-                  : m.tipo === "banco"
+                  : m.tipo === "banco" || m.tipo === "banco_cobro"
                     ? "Sin registrar · "
                     : m.tipo === "sin_factura"
                       ? "Sin factura · "
@@ -420,13 +433,13 @@ function SinIdentificar({
                 {m.descripcion}
               </span>
               <input
-                aria-label={`Proveedor del pago del ${fechaCorta(m.fecha)}`}
+                aria-label={`${lado === "cliente" ? "Cliente del cobro" : "Proveedor del pago"} del ${fechaCorta(m.fecha)}`}
                 list="proveedores-deuda"
                 value={elegido[m.id] ?? ""}
                 onChange={(e) =>
                   setElegido({ ...elegido, [m.id]: e.target.value })
                 }
-                placeholder="Proveedor…"
+                placeholder={lado === "cliente" ? "Cliente…" : "Proveedor…"}
                 className="w-64 rounded-md border border-stone-300 px-2 py-1 text-sm"
               />
               <button
@@ -588,15 +601,22 @@ export function CuentasCorrientes({
         </p>
       )}
 
-      {pestana === "proveedor" &&
-        sinIdentificar.length > 0 &&
-        onIdentificar && (
-          <SinIdentificar
-            lista={sinIdentificar}
-            proveedores={proveedores}
-            onIdentificar={onIdentificar}
-          />
-        )}
+      {pestana !== "honorarios" &&
+        onIdentificar &&
+        (() => {
+          const deEste = sinIdentificar.filter(
+            (m) => (m.tipo === "banco_cobro") === (pestana === "cliente"),
+          );
+          return deEste.length > 0 ? (
+            <SinIdentificar
+              key={pestana}
+              lado={lado}
+              lista={deEste}
+              proveedores={pestana === "cliente" ? clientes : proveedores}
+              onIdentificar={onIdentificar}
+            />
+          ) : null;
+        })()}
 
       {detalle && (
         <Detalle
