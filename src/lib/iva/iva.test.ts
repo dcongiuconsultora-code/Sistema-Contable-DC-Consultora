@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Comprobante } from "@/lib/arca/tipos";
-import { encadenarIva } from "./liquidacion";
+import { comoEnLaDdjj, encadenarIva } from "./liquidacion";
 
 function comp(fecha: string, iva: number, computaIva = true): Comprobante {
   return {
@@ -67,5 +67,19 @@ describe("liquidación de IVA encadenada", () => {
       saldoLibreDisponibilidadAnterior: 5,
     });
     expect(r.get("2026-08")!.presentada).toBe(true);
+  });
+});
+
+describe("débito y crédito como en la DDJJ", () => {
+  it("pasa las notas de crédito al otro lado sin cambiar el saldo", () => {
+    const nc = (iva: number) =>
+      ({ ...comp("2026-03-10", iva), clase: "nota_credito" }) as Comprobante;
+    const x = comoEnLaDdjj(
+      [comp("2026-03-01", 1000), nc(-100)],
+      [comp("2026-03-02", 600), nc(-50), comp("2026-03-03", 70, false)],
+    );
+    expect(x.debitoFiscal).toBe(1050);
+    expect(x.creditoFiscal).toBe(700);
+    expect(x.debitoFiscal - x.creditoFiscal).toBe(900 - 550);
   });
 });

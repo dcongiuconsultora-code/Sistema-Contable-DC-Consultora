@@ -1,7 +1,7 @@
 "use client";
 
 import type { Comprobante } from "@/lib/arca/tipos";
-import { totalesLibro } from "@/lib/iva/liquidacion";
+import { comoEnLaDdjj, totalesLibro } from "@/lib/iva/liquidacion";
 import type {
   DatosManualesIva,
   LiquidacionGuardada,
@@ -122,6 +122,8 @@ function Diferencias({
   );
 }
 
+const redondearPesos = (n: number) => Math.round(n * 100) / 100;
+
 /** Compara lo que calcula el sistema con la DDJJ y el Libro IVA Digital presentados. */
 function ControlDdjj({
   periodoIva,
@@ -138,16 +140,33 @@ function ControlDdjj({
   const libro = guardada?.libro;
   const tv = totalesLibro(ventas);
   const tc = totalesLibro(compras.filter((x) => x.computaIva));
+  const ddjj = guardada?.ddjj;
+  const comoDdjj = comoEnLaDdjj(ventas, compras);
   return (
     <>
-      {c && guardada?.ddjj && (
-        <Diferencias
-          titulo={`DDJJ de IVA presentada${guardada.ddjj.fechaPresentacion ? ` el ${fechaCorta(guardada.ddjj.fechaPresentacion)}` : ""}`}
-          filas={[
-            ["Débito fiscal", c.debitoFiscal, guardada.ddjj.debitoFiscal],
-            ["Crédito fiscal", c.creditoFiscal, guardada.ddjj.creditoFiscal],
-          ]}
-        />
+      {c && ddjj && (
+        <>
+          <Diferencias
+            titulo={`DDJJ de IVA presentada${ddjj.fechaPresentacion ? ` el ${fechaCorta(ddjj.fechaPresentacion)}` : ""}`}
+            filas={[
+              ["Débito fiscal", comoDdjj.debitoFiscal, ddjj.debitoFiscal],
+              ["Crédito fiscal", comoDdjj.creditoFiscal, ddjj.creditoFiscal],
+              [
+                "Débito menos crédito",
+                redondearPesos(comoDdjj.debitoFiscal - comoDdjj.creditoFiscal),
+                redondearPesos(ddjj.debitoFiscal - ddjj.creditoFiscal),
+              ],
+            ]}
+          />
+          {(comoDdjj.ncCompras !== 0 || comoDdjj.ncVentas !== 0) && (
+            <p className="text-xs text-stone-500">
+              Como en la DDJJ, las notas de crédito van del otro lado: el IVA de
+              las recibidas ($ {pesos(comoDdjj.ncCompras)}) suma al débito y el
+              de las emitidas ($ {pesos(comoDdjj.ncVentas)}) suma al crédito. En
+              el Libro IVA restan de su lado; el saldo es el mismo.
+            </p>
+          )}
+        </>
       )}
       {libro && (
         <Diferencias

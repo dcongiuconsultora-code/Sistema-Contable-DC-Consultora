@@ -102,6 +102,12 @@ export function Mayor({
     [asientos, iniciales, cuenta, desde, hasta],
   );
 
+  const posicion = conMovimiento.findIndex((c) => c.codigo === cuenta);
+  const irA = (i: number) => {
+    const c = conMovimiento[i];
+    if (c) elegir(`${c.codigo} ${c.nombre}`);
+  };
+
   function elegir(valor: string) {
     setTexto(valor);
     const codigo = valor.trim().split(/\s+/)[0];
@@ -124,6 +130,8 @@ export function Mayor({
             id="mayor-cuenta"
             list="cuentas-mayor"
             value={texto}
+            // Al entrar se selecciona todo: así se escribe otra cuenta sin borrar la anterior.
+            onFocus={(e) => e.target.select()}
             onChange={(e) => elegir(e.target.value)}
             placeholder="Escribí el código o el nombre"
             className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-1.5"
@@ -137,6 +145,42 @@ export function Mayor({
             ))}
           </datalist>
         </label>
+        <div className="flex items-end gap-1 text-sm">
+          <button
+            type="button"
+            aria-label="Cuenta anterior"
+            disabled={posicion <= 0}
+            onClick={() => irA(posicion - 1)}
+            className="rounded-md border border-stone-300 bg-white px-2 py-1.5 disabled:opacity-40"
+          >
+            ◀
+          </button>
+          <select
+            aria-label="Cuentas con movimientos"
+            value={posicion >= 0 ? conMovimiento[posicion].codigo : ""}
+            onChange={(e) => {
+              const c = conMovimiento.find((x) => x.codigo === e.target.value);
+              if (c) elegir(`${c.codigo} ${c.nombre}`);
+            }}
+            className="max-w-72 rounded-md border border-stone-300 bg-white px-2 py-1.5"
+          >
+            <option value="">Cuentas con movimientos…</option>
+            {conMovimiento.map((c) => (
+              <option key={c.codigo} value={c.codigo}>
+                {c.codigo} {c.nombre}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            aria-label="Cuenta siguiente"
+            disabled={posicion >= conMovimiento.length - 1}
+            onClick={() => irA(posicion + 1)}
+            className="rounded-md border border-stone-300 bg-white px-2 py-1.5 disabled:opacity-40"
+          >
+            ▶
+          </button>
+        </div>
         {m && (
           <button
             type="button"

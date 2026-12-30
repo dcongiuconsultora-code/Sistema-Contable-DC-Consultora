@@ -126,6 +126,25 @@ export function liquidarIva(
   };
 }
 
+/**
+ * Débito y crédito como los presenta la DDJJ: las notas de crédito no restan de su lado sino que
+ * pasan al otro (las recibidas son restitución de crédito y suman al débito; las emitidas son
+ * restitución de débito y suman al crédito). El saldo es el mismo que el del sistema.
+ */
+export function comoEnLaDdjj(ventas: Comprobante[], compras: Comprobante[]) {
+  const computables = compras.filter((c) => c.computaIva);
+  const iva = (l: Comprobante[]) => l.reduce((t, c) => t + c.iva, 0);
+  const nc = (c: Comprobante) => c.clase === "nota_credito";
+  const ncVentas = -iva(ventas.filter(nc));
+  const ncCompras = -iva(computables.filter(nc));
+  return {
+    debitoFiscal: redondear(iva(ventas.filter((c) => !nc(c))) + ncCompras),
+    creditoFiscal: redondear(iva(computables.filter((c) => !nc(c))) + ncVentas),
+    ncVentas: redondear(ncVentas),
+    ncCompras: redondear(ncCompras),
+  };
+}
+
 /** Lo que dice la DDJJ de IVA presentada (F.2051 / F.2002). */
 export interface DdjjIva {
   debitoFiscal: number;
