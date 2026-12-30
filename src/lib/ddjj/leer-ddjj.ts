@@ -1,5 +1,6 @@
 // Lee las DDJJ presentadas (PDF) para cargarlas solas: IVA (F.2051/F.2002), Libro IVA Digital
 // (F.2083), Ingresos Brutos Jujuy (F-232) y Ganancias sociedades (F.713).
+import { JURISDICCIONES } from "@/lib/arca/retenciones";
 import type { DatosIibb, JurisdiccionIibb } from "@/lib/impuestos/asientos";
 import type { DdjjIva, LibroIvaDigital } from "@/lib/iva/liquidacion";
 
@@ -200,23 +201,55 @@ function iibbJujuy(lineas: string[]): DdjjLeida | null {
   };
 }
 
+const sinAcentos = (t: string) =>
+  t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
+
+/** Código SIFERE (901…924) a partir del nombre de la provincia. */
+function codigoJurisdiccion(nombre: string): string | undefined {
+  const n = sinAcentos(nombre);
+  const alias: Record<string, string> = {
+    "CIUDAD AUTONOMA DE BUENOS AIRES": "901",
+    "CAPITAL FEDERAL": "901",
+    "TIERRA DEL FUEGO, ANTARTIDA E ISLAS DEL ATLANTICO SUR": "923",
+  };
+  if (alias[n]) return alias[n];
+  return Object.entries(JURISDICCIONES).find(
+    ([, j]) => sinAcentos(j) === n,
+  )?.[0];
+}
+
 function convenioMultilateral(lineas: string[]): DdjjLeida | null {
   const todo = lineas.join("\n");
-  if (!/Convenio Multilateral/.test(todo) || !/CM0?3/.test(todo)) return null;
-  const cab = todo.match(/CUIT:\s*([\d-]+)\s+Contribuyente:\s*(.+?)\s+Sede:/);
+  if (!/Convenio Multilateral/i.test(todo) || !/CM0?3/.test(todo)) return null;
+  // Dos formatos de SIFERE: "CUIT: … Contribuyente: … Sede:" (viejo) o "CUIT: …" y "Razón Social: …".
+  const cuit = todo.match(/CUIT:\s*([\d-]+)/);
+  const nombre =
+    todo.match(/Contribuyente:\s*(.+?)\s+Sede:/)?.[1] ??
+    todo.match(/Raz[oó]n Social:\s*(.+?)(?:\s+N[°º] Formulario|\n|$)/)?.[1];
   const per = todo.match(/Anticipo:\s*(\d{4})(\d{2})/);
-  if (!cab || !per) return null;
+  if (!cuit || !per) return null;
   const pres = todo.match(/presentada el (\d{2}\/\d{2}\/\d{4})/);
   const M = String.raw`(-?\$\s?-?[\d.]+,\d{2})`;
-  const fila = new RegExp(`^(9\\d{2}) (.+?) ${M} ${M} ${M} ${M} ${M} ${M}$`);
+  const fila = new RegExp(`^(?:(9\\d{2}) )?(.+?) ${M} ${M} ${M} ${M} ${M} ${M}$`);
   const jurisdicciones: JurisdiccionIibb[] = [];
-  for (const l of lineas) {
+  for (let i = 0; i < lineas.length; i++) {
+    const l = lineas[i];
+    if (/^totales\b/i.test(l.trim())) break;
     const m = l.match(fila);
-    if (!m || jurisdicciones.some((j) => j.codigo === m[1])) continue;
+    if (!m) continue;
+    let nombreJ = m[2].trim();
+    // "SANTIAGO DEL" / "ESTERO": el nombre sigue en la línea de abajo.
+    const sigue = lineas[i + 1]?.trim() ?? "";
+    if (/^[A-ZÁÉÍÓÚÑ ]+$/.test(sigue) && !codigoJurisdiccion(nombreJ)) {
+      nombreJ = `${nombreJ} ${sigue}`;
+      i++;
+    }
+    const codigo = m[1] ?? codigoJurisdiccion(nombreJ);
+    if (!codigo || jurisdicciones.some((j) => j.codigo === codigo)) continue;
     const [det, restan, suman, aFavor, , aPagar] = m.slice(3).map(importe);
     jurisdicciones.push({
-      codigo: m[1],
-      nombre: m[2].trim(),
+      codigo,
+      nombre: nombreJ,
       determinado: det,
       restan,
       suman,
@@ -229,8 +262,8 @@ function convenioMultilateral(lineas: string[]): DdjjLeida | null {
     redondear(jurisdicciones.reduce((t, j) => t + f(j), 0));
   return {
     tipo: "iibb",
-    cuit: soloDigitos(cab[1]),
-    nombre: cab[2],
+    cuit: soloDigitos(cuit[1]),
+    nombre: nombre?.trim() ?? "",
     periodo: `${per[1]}-${per[2]}`,
     jurisdiccion: "Convenio Multilateral",
     datos: {

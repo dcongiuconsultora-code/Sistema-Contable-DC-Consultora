@@ -105,6 +105,23 @@ Totales $410.000,00 $500.000,00 $1.000,00 $340.000,00 $251.000,00 $251.000,00
 Determinación del anticipo - Tucumán
 903 CATAMARCA $50.000,00 $0,00 $0,00 $0,00 $50.000,00 $50.000,00`;
 
+const CM03_NUEVO = `IMPUESTO SOBRE LOS INGRESOS BRUTOS
+CONVENIO MULTILATERAL
+DJ MENSUAL - CM03
+CUIT: 30-12345678-9 N° Verificador: 1
+Razón Social: EMPRESA DE PRUEBA S. A. S. N° Formulario: 5866
+Sede: 917 Estado: PRESENTADA
+Anticipo: 202609
+Datos Presentación Arca: DDJJ presentada el 23/10/2026 - 10:40:40 ante ARCA, Nº de Transacción: 1
+Jurisdicción Anticipo Valores Restan Valores Suman A Favor A Favor Fisco A Pagar
+CATAMARCA $ 0,00 $ 1.000,00 $ 0,00 $ 1.000,00 $ 0,00 $ 0,00
+SALTA $ 50.000,00 $ 10.000,00 $ 0,00 $ 0,00 $ 40.000,00 $ 40.000,00
+SANTIAGO DEL $ 2.000,00 $ 5.000,00 $ 0,00 $ 3.000,00 $ 0,00 $ 0,00
+ESTERO
+TOTALES $ 52.000,00 $ 16.000,00 $ 0,00 $ 4.000,00 $ 40.000,00 $ 40.000,00
+Total a pagar: $ 40.000,00
+Determinación del anticipo - Tucumán`;
+
 const SALTA = `F903 - ONLINE
 ACTIVIDADES ECONÓMICAS
 APELLIDO Y NOMBRE O RAZÓN SOCIAL Original X Rectificativa
@@ -235,6 +252,29 @@ describe("lectura de DDJJ", () => {
     });
     if (r?.tipo !== "ganancias-pj") throw new Error();
     expect(cuadra(asientoGanancias(r.ddjj)!.lineas)).toBe(0);
+  });
+
+  it("Convenio Multilateral CM03 en el formato nuevo de SIFERE (provincias por nombre)", () => {
+    const r = leerDdjj(lineas(CM03_NUEVO));
+    expect(r).toMatchObject({
+      tipo: "iibb",
+      periodo: "2026-09",
+      cuit: "30123456789",
+      nombre: "EMPRESA DE PRUEBA S. A. S.",
+      datos: {
+        determinado: 52000,
+        deduccionesDdjj: 16000,
+        aPagarDdjj: 40000,
+        saldoAFavorDdjj: 4000,
+        fechaPresentacion: "2026-10-23",
+      },
+    });
+    if (r?.tipo !== "iibb") throw new Error();
+    expect(r.datos.jurisdicciones?.map((j) => [j.codigo, j.nombre])).toEqual([
+      ["903", "CATAMARCA"],
+      ["917", "SALTA"],
+      ["922", "SANTIAGO DEL ESTERO"],
+    ]);
   });
 
   it("Convenio Multilateral CM03: por jurisdicción y asiento", () => {
