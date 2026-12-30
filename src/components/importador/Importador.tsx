@@ -737,6 +737,10 @@ export function Importador({
         esDeHonorarios: (cuit: string) => esHonorario(efectivas[cuit]),
       };
     }, [ctasProveedores, cuentasProv, movimientos]);
+  // Las cuentas corrientes se arman con lo documentado en ARCA: un nombre sin ningún comprobante
+  // (lo que el cliente anota en su planilla de caja) no es un cliente ni un proveedor.
+  const conArca = (c: { items: { origen: string }[] }) =>
+    c.items.some((i) => i.origen === "ARCA");
   // Clientes y proveedores por CUIT, para reconocerlos en el resumen del banco.
   const conocidos = useMemo(() => {
     const porCuit = (comprobantes: Comprobante[]) =>
@@ -1818,10 +1822,10 @@ export function Importador({
             </p>
           </section>
           <CuentasCorrientes
-            clientes={ctasClientes}
-            proveedores={ctasSoloProveedores}
-            honorarios={ctasHonorarios}
-            gastos={ctasGastos}
+            clientes={ctasClientes.filter(conArca)}
+            proveedores={ctasSoloProveedores.filter(conArca)}
+            honorarios={ctasHonorarios.filter(conArca)}
+            gastos={ctasGastos.filter(conArca)}
             fechaCorte={fechaCorte}
             sinIdentificar={esEstudio ? sinProveedor.lista : []}
             onIdentificar={(id, a) => {
