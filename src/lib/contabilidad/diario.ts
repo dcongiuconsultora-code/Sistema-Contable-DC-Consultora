@@ -179,7 +179,11 @@ export interface FuentesDiario {
 /** Libro diario con todo lo que entró al sistema, ordenado por fecha. */
 export function generarDiario(f: FuentesDiario): Asiento[] {
   const cfg = f.unidades ?? SIN_UNIDADES;
-  const cuentas = cuentasEfectivas(f.cuentasProveedor ?? {}, f.movimientos);
+  const cuentas = cuentasEfectivas(
+    f.cuentasProveedor ?? {},
+    f.movimientos,
+    f.compras,
+  );
   /** Los pagos a un proveedor de honorarios cancelan Honorarios a pagar, no Proveedores. */
   const lineasPago = (m: Movimiento) => {
     const lineas = generarAsiento(m);

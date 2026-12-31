@@ -207,4 +207,14 @@ describe("bancos, seguros y gastos que no son proveedores", () => {
     });
     expect(d).toEqual([]);
   });
+
+  it("al banco se lo reconoce por el nombre aunque no se le haya asignado cuenta", () => {
+    const d = generarDiario({
+      ventas: [],
+      compras: [compra("30000000006", "BANCO DEMO SA", 1000)],
+      movimientos: [],
+      banco: [],
+    });
+    expect(d).toEqual([]);
+  });
 });

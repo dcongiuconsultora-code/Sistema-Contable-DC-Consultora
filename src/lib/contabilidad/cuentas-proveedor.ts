@@ -85,7 +85,7 @@ export function proveedoresDeCompras(
   /** Proveedores de la unidad que fabrica: si no hay otra sugerencia, materia prima. */
   materiaPrima: Set<string> = new Set(),
 ): ProveedorCompras[] {
-  const efectivas = cuentasEfectivas(asignadas, movimientos);
+  const efectivas = cuentasEfectivas(asignadas, movimientos, compras);
   const porCuit = new Map<string, ProveedorCompras>();
   for (const c of compras) {
     if (c.cuitContraparte.length !== 11) continue;
@@ -123,8 +123,17 @@ export const HONORARIOS_A_PAGAR = "2.1.07.006";
 export function cuentasEfectivas(
   asignadas: CuentasProveedor,
   movimientos: Movimiento[],
+  /** Para reconocer a los bancos por el nombre: sus facturas ya están en el resumen bancario. */
+  compras: Comprobante[] = [],
 ): CuentasProveedor {
   const r: CuentasProveedor = {};
+  for (const c of compras)
+    if (
+      c.cuitContraparte.length === 11 &&
+      !(c.cuitContraparte in r) &&
+      sugerirCuenta(c.cuitContraparte, c.contraparte, []) === YA_EN_BANCO
+    )
+      r[c.cuitContraparte] = YA_EN_BANCO;
   for (const m of movimientos)
     if (m.tipo === "honorarios" && m.cuitContraparte.length === 11)
       r[m.cuitContraparte] = CUENTA_HONORARIOS;

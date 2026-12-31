@@ -739,7 +739,11 @@ export function Importador({
   // lista: sus comisiones ya las registra el resumen bancario.
   const { ctasSoloProveedores, ctasHonorarios, ctasGastos, esDeHonorarios } =
     useMemo(() => {
-      const efectivas = cuentasEfectivas(cuentasProv, movimientos);
+      const efectivas = cuentasEfectivas(
+        cuentasProv,
+        movimientos,
+        compras?.comprobantes ?? [],
+      );
       const de = (g: ReturnType<typeof grupoDe>) => (c: { cuit: string }) =>
         grupoDe(efectivas[c.cuit]) === g;
       return {
@@ -748,7 +752,7 @@ export function Importador({
         ctasGastos: ctasProveedores.filter(de("gastos")),
         esDeHonorarios: (cuit: string) => esHonorario(efectivas[cuit]),
       };
-    }, [ctasProveedores, cuentasProv, movimientos]);
+    }, [ctasProveedores, cuentasProv, movimientos, compras]);
   // Las cuentas corrientes se arman con lo documentado en ARCA: un nombre sin ningún comprobante
   // (lo que el cliente anota en su planilla de caja) no es un cliente ni un proveedor.
   const conArca = (c: { items: { origen: string }[] }) =>
