@@ -756,7 +756,7 @@ export function Importador({
   // Las cuentas corrientes se arman con lo documentado en ARCA: un nombre sin ningún comprobante
   // (lo que el cliente anota en su planilla de caja) no es un cliente ni un proveedor.
   const conArca = (c: { items: { origen: string }[] }) =>
-    c.items.some((i) => i.origen === "ARCA");
+    c.items.some((i) => i.origen === "ARCA" || i.origen === "Ticket");
   // Clientes y proveedores por CUIT, para reconocerlos en el resumen del banco.
   const conocidos = useMemo(() => {
     const porCuit = (comprobantes: Comprobante[]) =>
