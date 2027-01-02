@@ -30,4 +30,9 @@ export interface ResumenBancario {
   cuentas: CuentaBancaria[];
   /** Diferencias entre saldos y movimientos: si hay alguna, el resumen no se leyó completo. */
   controles: string[];
+  /**
+   * Movimientos bajados del home banking antes de que salga el resumen: cuando se sube el resumen
+   * en PDF de esas fechas, se usan los del PDF y estos se dejan de lado.
+   */
+  provisorio?: boolean;
 }

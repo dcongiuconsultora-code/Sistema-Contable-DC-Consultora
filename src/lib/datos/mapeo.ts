@@ -262,6 +262,7 @@ export interface DatosResumen {
   desde: string | null;
   hasta: string | null;
   controles: string[];
+  provisorio?: boolean;
   cuentas: Omit<CuentaBancaria, "movimientos">[];
 }
 
@@ -294,6 +295,7 @@ export function resumenAFilas(
       desde: r.desde,
       hasta: r.hasta,
       controles: r.controles,
+      ...(r.provisorio ? { provisorio: true } : {}),
       cuentas: r.cuentas.map((c) => ({
         banco: c.banco,
         tipo: c.tipo,
@@ -335,6 +337,7 @@ export function filasAResumen(
     desde: datos.desde,
     hasta: datos.hasta,
     controles: datos.controles,
+    ...(datos.provisorio ? { provisorio: true } : {}),
     cuentas: datos.cuentas.map((c) => ({
       ...c,
       movimientos: ordenadas

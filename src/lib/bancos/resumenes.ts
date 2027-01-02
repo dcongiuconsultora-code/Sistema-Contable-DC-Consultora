@@ -37,6 +37,15 @@ export function consolidar(lista: ResumenCargado[]): ResumenBancario | null {
   const ordenados = [...lista].sort((a, b) =>
     (a.resumen.desde ?? "").localeCompare(b.resumen.desde ?? ""),
   );
+  // Hasta qué fecha hay resumen oficial (PDF) de cada cuenta: los movimientos provisorios
+  // (Últimos movimientos del home banking) de esas fechas se dejan de lado.
+  const oficialHasta = new Map<string, string>();
+  for (const { resumen } of lista)
+    if (!resumen.provisorio && resumen.hasta)
+      for (const c of resumen.cuentas) {
+        const k = claveCuenta(c);
+        if (resumen.hasta > (oficialHasta.get(k) ?? "")) oficialHasta.set(k, resumen.hasta);
+      }
   const cuentas = new Map<string, CuentaBancaria & { vistos: Set<string> }>();
   for (const { resumen } of ordenados)
     for (const c of resumen.cuentas) {
@@ -51,13 +60,16 @@ export function consolidar(lista: ResumenCargado[]): ResumenBancario | null {
         };
         cuentas.set(k, acc);
       }
+      const cubierto = resumen.provisorio ? oficialHasta.get(k) : undefined;
       for (const m of c.movimientos) {
+        if (cubierto && m.fecha <= cubierto) continue;
         const km = claveMov(m);
         if (acc.vistos.has(km)) continue;
         acc.vistos.add(km);
         acc.movimientos.push(m);
       }
-      acc.saldoFinal = c.saldoFinal ?? acc.saldoFinal;
+      if (!resumen.provisorio || !cubierto || (resumen.hasta ?? "") > cubierto)
+        acc.saldoFinal = c.saldoFinal ?? acc.saldoFinal;
       acc.impuestoDebitosCreditos =
         Math.round(
           ((acc.impuestoDebitosCreditos ?? 0) +

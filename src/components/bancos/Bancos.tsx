@@ -12,6 +12,10 @@ import { type Movimiento, TIPOS } from "@/lib/movimientos/tipos";
 import { type Consultas, ConciliacionBancaria } from "./ConciliacionBancaria";
 import { nombreCuenta } from "@/lib/plan/plan";
 import { esResumenMacro, importarResumenMacro } from "@/lib/bancos/macro";
+import {
+  esUltimosMovimientosMacro,
+  importarUltimosMovimientosMacro,
+} from "@/lib/bancos/macro-excel";
 import type { MovimientoBancario, ResumenBancario } from "@/lib/bancos/tipos";
 import type { Comprobante } from "@/lib/arca/tipos";
 import {
@@ -48,8 +52,19 @@ interface Props {
 }
 
 async function leerResumen(archivo: File): Promise<ResumenBancario> {
+  if (/\.xlsx?$/i.test(archivo.name)) {
+    const { leerArchivo } = await import("@/lib/arca/leer-archivo");
+    const filas = await leerArchivo(archivo);
+    if (esUltimosMovimientosMacro(filas))
+      return importarUltimosMovimientosMacro(filas);
+    throw new Error(
+      "Del Excel se leen los «Últimos movimientos» de Banco Macro tal como los baja el home banking.",
+    );
+  }
   if (!archivo.name.toLowerCase().endsWith(".pdf"))
-    throw new Error("Subí el resumen en PDF tal como lo descargás del banco.");
+    throw new Error(
+      "Subí el resumen en PDF, o los últimos movimientos en Excel, tal como los descargás del banco.",
+    );
   const lineas = await leerPdf(archivo);
   if (esResumenMacro(lineas)) return importarResumenMacro(lineas);
   throw new Error(
@@ -108,8 +123,35 @@ export function Bancos({
         ].some((x) => mismoResumen(x, r));
         leidos.push({ resumen: r, nombre: archivo.name });
         mensajes.push({
-          texto: `✓ ${archivo.name}: ${r.banco}${r.desde && r.hasta ? `, del ${fechaCorta(r.desde)} al ${fechaCorta(r.hasta)}` : ""} · ${r.cuentas.reduce((t, c) => t + c.movimientos.length, 0)} movimientos${repetido ? " (ya estaba: se reemplazó)" : ""}${r.controles.length ? ` · ⚠ ${r.controles.length} diferencias de saldos` : ""}`,
+          texto: `✓ ${archivo.name}: ${r.banco}${r.provisorio ? " · últimos movimientos (provisorio)" : ""}${r.desde && r.hasta ? `, del ${fechaCorta(r.desde)} al ${fechaCorta(r.hasta)}` : ""} · ${r.cuentas.reduce((t, c) => t + c.movimientos.length, 0)} movimientos${repetido ? " (ya estaba: se reemplazó)" : ""}${r.controles.length ? ` · ⚠ ${r.controles.length} diferencias de saldos` : ""}`,
         });
+        if (r.provisorio)
+          for (const c of r.cuentas) {
+            const previo = resumenes
+              .filter(
+                (x) =>
+                  !x.resumen.provisorio &&
+                  (x.resumen.hasta ?? "") < (r.desde ?? "") &&
+                  x.resumen.cuentas.some((y) => y.numero === c.numero),
+              )
+              .sort((x, y) =>
+                (x.resumen.hasta ?? "").localeCompare(y.resumen.hasta ?? ""),
+              )
+              .at(-1);
+            const saldoPrevio = previo?.resumen.cuentas.find(
+              (y) => y.numero === c.numero,
+            )?.saldoFinal;
+            if (
+              previo &&
+              saldoPrevio != null &&
+              c.saldoInicial != null &&
+              Math.abs(saldoPrevio - c.saldoInicial) > 0.011
+            )
+              mensajes.push({
+                error: true,
+                texto: `⚠ Cuenta ${c.numero}: el resumen anterior cierra el ${fechaCorta(previo.resumen.hasta!)} con ${pesos(saldoPrevio)} y este Excel arranca con ${pesos(c.saldoInicial)}. Faltan movimientos entre esas fechas: bajá los últimos movimientos desde el día siguiente al cierre.`,
+              });
+          }
       } catch (e) {
         mensajes.push({
           texto: `✗ ${archivo.name}: ${e instanceof Error ? e.message : String(e)}`,
@@ -190,7 +232,7 @@ export function Bancos({
           e.preventDefault();
           setArrastrando(false);
           const f = [...e.dataTransfer.files].filter((x) =>
-            /\.pdf$/i.test(x.name),
+            /\.(pdf|xlsx?)$/i.test(x.name),
           );
           if (f.length) procesar(f);
         }}
@@ -203,7 +245,10 @@ export function Bancos({
               Subí los resúmenes en PDF de todos los bancos y de todos los meses
               (podés elegir varios juntos o arrastrarlos acá). Se juntan solos
               por cuenta; si subís dos veces el mismo, se reemplaza. Por ahora
-              se leen los de Banco Macro.
+              se leen los de Banco Macro. Si el resumen todavía no salió, subí
+              los «Últimos movimientos» en Excel del home banking: quedan como
+              provisorios y, cuando subas el PDF de esas fechas, se usa el PDF
+              sin duplicar nada.
             </p>
           </div>
           <button
@@ -211,13 +256,13 @@ export function Bancos({
             onClick={() => input.current?.click()}
             className="rounded-xl bg-marca px-4 py-2 text-sm font-medium text-white hover:opacity-90"
           >
-            {cargando ? "Leyendo…" : "Subir resúmenes (PDF)"}
+            {cargando ? "Leyendo…" : "Subir resúmenes (PDF o Excel)"}
           </button>
           <input
             ref={input}
             id="subir-resumenes"
             type="file"
-            accept=".pdf"
+            accept=".pdf,.xls,.xlsx"
             multiple
             className="hidden"
             onChange={(e) => {
