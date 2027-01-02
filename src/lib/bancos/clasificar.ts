@@ -90,7 +90,8 @@ const REGLAS: Regla[] = [
     automatica: true,
   },
   {
-    patron: /RET\.?\s+(?:IIBB|ING\.?\s*BRUTOS)\s+([A-ZÁÉÍÓÚÑ ]+?)\s+SUC/i,
+    // "N/D RET IIBB TUCUMAN SUC.: 140" (resumen) o "RET IIBB TUCUMAN" (últimos movimientos).
+    patron: /RET\.?\s+(?:IIBB|ING\.?\s*BRUTOS)\s+([A-ZÁÉÍÓÚÑ ]+?)\s*(?:SUC|$)/i,
     concepto: (m) => `Retención IIBB ${titulo(m[1])}`,
     jurisdiccion: (m) => titulo(m[1]),
     cuenta: "1.1.04.014",

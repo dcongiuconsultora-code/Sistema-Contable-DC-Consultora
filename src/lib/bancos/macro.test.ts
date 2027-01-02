@@ -263,3 +263,21 @@ describe("PDF de ejemplo leído con pdf.js (de punta a punta)", async () => {
     expect(r.controles).toEqual([]);
   });
 });
+
+describe("retención de IIBB de una provincia en los últimos movimientos", () => {
+  it("se reconoce aunque no diga la sucursal", () => {
+    const c = clasificarMovimiento({
+      fecha: "2026-12-15",
+      descripcion: "RET IIBB TUCUMAN",
+      referencia: "",
+      importe: -10,
+      saldo: null,
+      pagina: 1,
+    });
+    expect([c.concepto, c.cuenta, c.automatica]).toEqual([
+      "Retención IIBB Tucuman",
+      "1.1.04.014",
+      true,
+    ]);
+  });
+});
